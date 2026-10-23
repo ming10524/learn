@@ -81,3 +81,25 @@ test('unlockedCount', () => {
   assert.equal(unlockedCount({ ...DEF, stars: { a: 0, b: 1 } }, L), 1);
   assert.equal(unlockedCount({ ...DEF, stars: { a: 1, b: 2, c: 1 } }, L), 3);
 });
+
+test('load keeps in-session progress when setItem fails', () => {
+  const st = fake();
+  st.setItem = () => { throw new Error('quota'); };
+  const s = createSave(st);
+  s.recordStars('a', 2);
+  assert.equal(s.load().stars.a, 2);
+});
+
+test('load keeps in-session progress when getItem throws', () => {
+  const st = fake();
+  st.getItem = () => { throw new Error('denied'); };
+  const s = createSave(st);
+  s.recordStars('a', 2);
+  assert.equal(s.load().stars.a, 2);
+});
+
+test('load keeps in-session progress with null storage', () => {
+  const s = createSave(null);
+  s.recordStars('a', 2);
+  assert.equal(s.load().stars.a, 2);
+});

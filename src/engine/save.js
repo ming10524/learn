@@ -9,14 +9,13 @@ function defaultSave() {
 function createSave(storage) {
   let state = defaultSave();
 
-  function load() {
-    let next = defaultSave();
+  function readStorage() {
     try {
       const raw = storage.getItem(SAVE_KEY);
       if (raw != null) {
         const d = JSON.parse(raw);
         if (d && d.version === 1 && d.stars && typeof d.stars === 'object' && !Array.isArray(d.stars)) {
-          next = {
+          state = {
             version: 1,
             stars: d.stars,
             lastLevel: typeof d.lastLevel === 'string' ? d.lastLevel : null,
@@ -24,9 +23,12 @@ function createSave(storage) {
         }
       }
     } catch (e) {
-      next = defaultSave();
+      // 讀取失敗：保留目前記憶體狀態
     }
-    state = next;
+  }
+
+  // 只在建立時讀一次 storage；之後 load() 回傳記憶體狀態
+  function load() {
     return state;
   }
 
@@ -59,7 +61,7 @@ function createSave(storage) {
     }
   }
 
-  load();
+  readStorage();
   return { load, recordStars, setLastLevel, reset };
 }
 
