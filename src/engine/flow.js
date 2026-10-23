@@ -127,6 +127,10 @@ function reduce(state, action, ctx) {
       return { ...state, returnScreen: state.screen, screen: 'blueprint' };
     case 'CLOSE_BLUEPRINT':
       return { ...state, screen: state.returnScreen || 'home', returnScreen: null };
+    case 'OPEN_INTRO':
+      return { ...state, returnScreen: state.screen, screen: 'intro' };
+    case 'CLOSE_INTRO':
+      return { ...state, screen: state.returnScreen || 'home', returnScreen: null };
     case 'GO_HOME':
       return { ...state, screen: 'home', levelId: null, phase: 'story', cardIndex: 0, taskIndex: 0, wrong: 0, taskState: {}, returnScreen: null };
     default:

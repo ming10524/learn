@@ -39,7 +39,13 @@
   try { storage = window.localStorage; } catch (e) { storage = null; }
   const save = createSave(storage);
 
+  // 第一次開啟：沒有任何星星且沒看過介紹頁 → 先顯示介紹頁
+  const INTRO_KEY = 'k8s-pikmin.introSeen';
+  const introSeen = () => { try { return !!(storage && storage.getItem(INTRO_KEY)); } catch (e) { return false; } };
+  const markIntroSeen = () => { try { if (storage) storage.setItem(INTRO_KEY, '1'); } catch (e) { /* 無法寫入就下次再顯示 */ } };
+
   let state = initialState(LEVELS, save.load());
+  if (Object.keys(save.load().stars).length === 0 && !introSeen()) state = reduce(state, { type: 'OPEN_INTRO' }, { levels: LEVELS, check: CHECK });
   let sprites = []; // mountSprite 回傳的 handle，重繪前全部 stop
   let panZoom = null;
   let ui = { taskKey: null, slot: 0 }; // fill 題目前選取的空格（reducer 無此 action，留在 UI 端）
@@ -89,12 +95,13 @@
   const animSprite = (name, state, scale) =>
     hasSprite(name) ? '<span class="sprite-wrap"><span class="pixel" data-sprite="' + name + '" data-state="' + state + '" data-scale="' + scale + '"></span></span>' : '';
   const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
+  const partsCount = () => LEVELS.filter((l) => starsOf(l.id) >= 1).length;
   const btn = (action, label, extra, cls) => '<button class="btn ' + (cls || '') + '" data-action="' + action + '" ' + (extra || '') + '>' + label + '</button>';
 
   // ---------- 畫面 ----------
   function renderHome() {
     const s = save.load();
-    const parts = LEVELS.filter((l) => starsOf(l.id) >= 1).length;
+    const parts = partsCount();
     const open = unlockedCount(s, LEVELS);
     const openIds = new Set(SORTED.slice(0, open).map((l) => l.id));
     const slot = (p) => {
@@ -117,7 +124,7 @@
       '<ul class="level-list">' + PLAN.filter((p) => p.area === a).map(slot).join('') + '</ul></section>').join('');
     return '<header class="home-head"><h1>皮克敏 × Kubernetes</h1>' +
       '<p class="stats"><span>零件 ' + parts + '/' + TOTAL_PARTS + '</span><span>第 ' + open + ' 天</span></p></header>' +
-      '<div class="row">' + btn('blueprint', '藍圖') + btn('reset', '重置進度', '', 'btn-ghost') + '</div>' + areas;
+      '<div class="row">' + btn('intro', '故事與角色') + btn('blueprint', '藍圖') + btn('reset', '重置進度', '', 'btn-ghost') + '</div>' + areas;
   }
 
   function renderCard(level) {
@@ -314,10 +321,41 @@
     const items = NEXT_LEARN.map(([k, v]) => '<li><b>' + esc(k) + '</b><span>' + esc(v) + '</span></li>').join('');
     return '<section class="ending"><h2>太空船修好了！</h2>' +
       '<div class="ship">' + staticSprite('ship', 4, 0, 'complete') + '</div>' +
-      '<p class="stars">零件 ' + TOTAL_PARTS + '/' + TOTAL_PARTS + '</p>' +
+      '<p class="stars">零件 ' + partsCount() + '/' + TOTAL_PARTS + '</p>' +
       '<p>歐利馬帶著皮克敏們找回的零件，駕著太空船起飛了。你也把 Kubernetes 的基本功一路練完了！</p>' +
       '<h3>之後學什麼</h3><ul class="next-learn">' + items + '</ul>' +
       btn('home', '回首頁', '', 'btn-wide') + '</section>';
+  }
+
+  // 故事介紹頁：故事／角色／目標三張卡片，底部「出發」回首頁
+  const INTRO_ROLES = [
+    ['olimar', '歐利馬', 'kubectl／你：吹口哨就是 kubectl apply'],
+    ['pikmin_red', '皮克敏', 'Pod：一隻皮克敏就是一個 Pod'],
+    ['pikmin_red', '紅皮克敏', '運算：Pod、Probe、資源、排程'],
+    ['pikmin_yellow', '黃皮克敏', '網路：Service、Gateway、Namespace'],
+    ['pikmin_blue', '藍皮克敏', '儲存：Volume、ConfigMap、Secret、PVC'],
+    ['onion_red', '洋蔥', 'Deployment／ReplicaSet：裡面的數量就是 replicas'],
+    ['bulborb', '紅章魚蟲', '事故：CrashLoopBackOff、OOMKilled 等'],
+    ['ship_part', '太空船藍圖', '架構圖：零件越多，看得越完整'],
+    ['flower_bud', '日落', '關卡計時：只影響星星數，不會失敗'],
+  ];
+  function renderIntro() {
+    const rows = INTRO_ROLES.map(([sp, name, k8s]) => '<tr><th scope="row"><span class="intro-icon">' + staticSprite(sp, sp.startsWith('onion') || sp === 'bulborb' ? 1 : 2) + '</span>' + esc(name) + '</th>' +
+      '<td>' + esc(k8s) + '</td></tr>').join('');
+    return '<section class="intro"><h2>皮克敏 × Kubernetes</h2>' +
+      '<article class="card intro-card"><h3>故事</h3>' +
+      '<div class="intro-art">' + staticSprite('ship', 2, 0, 'broken') + staticSprite('olimar', 2) + '</div>' +
+      '<p>歐利馬的太空船墜毀在陌生星球，30 個零件散落各處，氧氣只夠撐 30 天。</p>' +
+      '<p>好在這裡住著皮克敏。每撿回一個零件，你就學會一個 Kubernetes 主題。</p></article>' +
+      '<article class="card intro-card"><h3>角色</h3>' +
+      '<div class="intro-art">' + staticSprite('pikmin_red', 2) + staticSprite('pikmin_yellow', 2) + staticSprite('pikmin_blue', 2) +
+      staticSprite('onion_red', 1) + staticSprite('bulborb', 1) + '</div>' +
+      '<table class="intro-table"><thead><tr><th scope="col">遊戲</th><th scope="col">Kubernetes</th></tr></thead><tbody>' + rows + '</tbody></table></article>' +
+      '<article class="card intro-card"><h3>目標</h3>' +
+      '<div class="intro-art">' + staticSprite('ship', 2, 0, 'complete') + staticSprite('flower_bloom', 3) + '</div>' +
+      '<p>集滿 30 個零件。最後一關親手把整套服務部署起來，太空船就能起飛回家。</p>' +
+      '<p>每關 3～5 分鐘。答對會看到說明；答錯只扣星，不會失敗。</p></article>' +
+      btn('intro-go', '出發', '', 'btn-wide btn-go') + '</section>';
   }
 
   function renderBlueprintScreen() {
@@ -349,11 +387,12 @@
     panZoom = null;
     const level = state.levelId && levelById(state.levelId);
     const view = state.screen === 'level' ? renderLevel() : state.screen === 'result' ? renderResult()
-      : state.screen === 'ending' ? renderEnding() : state.screen === 'blueprint' ? renderBlueprintScreen() : renderHome();
+      : state.screen === 'ending' ? renderEnding() : state.screen === 'blueprint' ? renderBlueprintScreen()
+      : state.screen === 'intro' ? renderIntro() : renderHome();
     const color = level ? level.color : 'red';
     app.className = 'screen-' + state.screen;
     // 右上角的皮克敏：作答時與藍圖畫面隱藏，避免擋住題目與按鈕
-    const buddy = (state.screen === 'level' && state.phase === 'task') || state.screen === 'blueprint' ? '' : '<div class="buddy">' + animSprite('pikmin_' + color, 'idle', 2) + '</div>';
+    const buddy = (state.screen === 'level' && state.phase === 'task') || state.screen === 'blueprint' || state.screen === 'intro' ? '' : '<div class="buddy">' + animSprite('pikmin_' + color, 'idle', 2) + '</div>';
     app.innerHTML = view + buddy;
     app.querySelectorAll('[data-sprite]').forEach((el) => {
       sprites.push(mountSprite(el, MANIFEST, el.dataset.sprite, el.dataset.state, Number(el.dataset.scale)));
@@ -393,7 +432,8 @@
     const key = state.screen === 'level' && state.phase === 'task' ? state.levelId + '#' + state.taskIndex : null;
     if (key !== ui.taskKey) ui = { taskKey: key, slot: 0 };
     render();
-    if (action.type === 'NEXT_CARD' || action.type === 'START_LEVEL' || action.type === 'NEXT_TASK' || action.type === 'SHOW_ENDING') window.scrollTo(0, 0);
+    if (action.type === 'NEXT_CARD' || action.type === 'START_LEVEL' || action.type === 'NEXT_TASK' || action.type === 'SHOW_ENDING' ||
+      action.type === 'OPEN_INTRO' || action.type === 'CLOSE_INTRO') window.scrollTo(0, 0);
     else if (action.type === 'SUBMIT') {
       // 讓回饋卡與下方的按鈕一起進入畫面
       // sprite 在下一個 frame 才撐開高度，所以延後一個 frame 再捲動
@@ -437,6 +477,8 @@
       case 'next-task': return dispatch({ type: 'NEXT_TASK' });
       case 'blueprint': return state.screen === 'blueprint' ? undefined : dispatch({ type: 'OPEN_BLUEPRINT' });
       case 'close': return dispatch({ type: 'CLOSE_BLUEPRINT' });
+      case 'intro': return dispatch({ type: 'OPEN_INTRO' });
+      case 'intro-go': markIntroSeen(); return dispatch({ type: 'CLOSE_INTRO' });
       case 'bp-reset': return panZoom && panZoom.reset();
       case 'drawer-close': { const d = app.querySelector('.drawer'); if (d) d.hidden = true; return; }
       case 'home': return dispatch({ type: 'GO_HOME' });

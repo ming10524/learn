@@ -179,6 +179,23 @@ test('藍圖開關、GO_HOME、未知 action', () => {
   assert.equal(reduce(s0, { type: 'NOPE' }, ctx), s0);
 });
 
+test('故事介紹頁：OPEN_INTRO / CLOSE_INTRO 記住並回到來源畫面', () => {
+  const home = initialState([L], {});
+  let s = run(home, { type: 'OPEN_INTRO' });
+  assert.equal(s.screen, 'intro');
+  assert.equal(s.returnScreen, 'home');
+  s = run(s, { type: 'CLOSE_INTRO' });
+  assert.equal(s.screen, 'home');
+  assert.equal(s.returnScreen, null);
+  // 沒有 returnScreen 時回首頁
+  const bare = { ...initialState([L], {}), screen: 'intro', returnScreen: null };
+  assert.equal(run(bare, { type: 'CLOSE_INTRO' }).screen, 'home');
+  // 不修改輸入
+  const frozen = Object.freeze({ ...home });
+  assert.equal(run(frozen, { type: 'OPEN_INTRO' }).screen, 'intro');
+  assert.equal(frozen.screen, 'home');
+});
+
 // ---------- M1～M5：match、slider、純小測驗、總關、結尾 ----------
 const M = {
   id: 'M',

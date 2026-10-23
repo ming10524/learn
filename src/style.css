@@ -266,3 +266,15 @@ svg.blueprint .node.picked polygon { stroke: #fff; stroke-width: 6; }
   position: fixed; top: calc(8px + env(safe-area-inset-top)); z-index: 5; pointer-events: none;
   right: max(8px, calc(50% - 172px));
 }
+
+/* 故事介紹頁 */
+.intro { display: grid; gap: 12px; padding-top: 8px; }
+.intro > h2 { text-align: center; font-size: 22px; margin: 4px 0; }
+.intro-card h3 { margin: 0 0 8px; color: var(--pikmin-yellow); }
+.intro-card p { margin: 8px 0 0; }
+.intro-art { display: flex; align-items: flex-end; justify-content: center; gap: 8px; flex-wrap: wrap; min-height: 48px; }
+.intro-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+.intro-table th, .intro-table td { padding: 6px 4px; border-top: 1px solid rgba(255, 255, 255, 0.12); text-align: left; vertical-align: middle; }
+.intro-table thead th { color: var(--text-dim); font-weight: normal; border-top: 0; }
+.intro-table tbody th { white-space: nowrap; font-weight: bold; }
+.intro-icon { display: inline-block; width: 52px; text-align: center; vertical-align: middle; margin-right: 4px; }
