@@ -139,20 +139,25 @@
       '<ul class="edges">' + (edges || '<li class="hint">尚未連線</li>') + '</ul>' + btn('clear', '清除', '', 'btn-ghost');
   }
 
-  function renderFeedback(task, fb) {
-    if (!fb || fb.ok) return '';
+  function renderFeedback(task, fb, color) {
+    if (!fb) return '';
+    if (fb.ok) {
+      return '<div class="feedback ok">' + animSprite('pikmin_' + color, 'idle', 2) +
+        '<div><p class="fb-title">答對了！</p><p>' + esc(task.explain || '') + '</p></div></div>';
+    }
     if (fb.incomplete) return '<div class="feedback"><div><p>還沒作答完</p></div></div>';
     const lines = [];
     const label = (id) => (NODE_BY_ID.get(id) || { label: id }).label;
     if (task.type === 'fill') lines.push('紅色的空格不對，再想想。');
     if (task.type === 'order') lines.push(fb.wrong && fb.wrong.length ? '紅色的步驟順序不對。' : '還沒排完所有步驟。');
-    if (task.type === 'diagnose') lines.push(fb.explain || '請先選一個答案。');
+    if (task.type === 'diagnose') lines.push('這個判斷不對，再看一次輸出。');
     if (task.type === 'connect') {
       (fb.missing || []).forEach((e) => lines.push('少了：' + label(e.from) + ' → ' + label(e.to)));
       (fb.extra || []).forEach((e) => lines.push('多了：' + label(e.from) + ' → ' + label(e.to)));
       (fb.ruleErrors || []).forEach((m) => lines.push(m));
     }
-    return '<div class="feedback">' + animSprite('bulborb', 'bite', 2) + '<div>' + lines.map((l) => '<p>' + esc(l) + '</p>').join('') + '</div></div>';
+    const hint = fb.hint ? '<p class="fb-hint">提示：' + esc(fb.hint) + '</p>' : '';
+    return '<div class="feedback">' + animSprite('bulborb', 'bite', 2) + '<div>' + lines.map((l) => '<p>' + esc(l) + '</p>').join('') + hint + '</div></div>';
   }
 
   function renderLevel() {
@@ -167,8 +172,13 @@
     const ts = state.taskState;
     const body = task.type === 'fill' ? renderFill(task, ts) : task.type === 'order' ? renderOrder(task, ts)
       : task.type === 'diagnose' ? renderDiagnose(task, ts) : renderConnect(task, ts);
-    return head + '<section class="task"><p class="prompt">' + esc(task.prompt) + '</p>' + body + renderFeedback(task, ts.feedback) +
-      '<div class="submit-bar">' + btn('submit', '提交', '', 'btn-wide') + '</div></section>';
+    // 答對後鎖住作答區（fieldset disabled 讓內部按鈕全部停用），提交鈕換成下一題
+    const done = !!(ts.feedback && ts.feedback.ok);
+    const last = state.taskIndex + 1 >= level.tasks.length;
+    const action = done ? btn('next-task', last ? '撿起零件' : '下一題', '', 'btn-wide btn-go') : btn('submit', '提交', '', 'btn-wide');
+    return head + '<section class="task"><p class="prompt">' + esc(task.prompt) + '</p>' +
+      '<fieldset class="task-body' + (done ? ' locked' : '') + '"' + (done ? ' disabled' : '') + '>' + body + '</fieldset>' +
+      renderFeedback(task, ts.feedback, level.color) + '<div class="submit-bar">' + action + '</div></section>';
   }
 
   function renderResult() {
@@ -240,19 +250,26 @@
   function dispatch(action) {
     const prev = state;
     state = reduce(state, action, { levels: LEVELS, check: CHECK });
-    if (action.type === 'SUBMIT' && prev.screen !== 'result' && state.screen === 'result') {
+    if (prev.screen !== 'result' && state.screen === 'result') {
       save.recordStars(state.levelId, starsFor(state.wrong));
       save.setLastLevel(state.levelId);
     }
     const key = state.screen === 'level' && state.phase === 'task' ? state.levelId + '#' + state.taskIndex : null;
     if (key !== ui.taskKey) ui = { taskKey: key, slot: 0 };
     render();
-    if (action.type === 'NEXT_CARD' || action.type === 'START_LEVEL' || (action.type === 'SUBMIT' && key !== prev.levelId + '#' + prev.taskIndex)) window.scrollTo(0, 0);
+    if (action.type === 'NEXT_CARD' || action.type === 'START_LEVEL' || action.type === 'NEXT_TASK') window.scrollTo(0, 0);
+    else if (action.type === 'SUBMIT') {
+      // 讓回饋卡與下方的按鈕一起進入畫面
+      // sprite 在下一個 frame 才撐開高度，所以延後一個 frame 再捲動
+      const bar = app.querySelector('.submit-bar');
+      const go = () => bar && bar.isConnected && bar.scrollIntoView({ block: 'end' });
+      if (window.requestAnimationFrame) window.requestAnimationFrame(go); else go();
+    }
   }
 
   // ---------- 事件委派 ----------
   app.addEventListener('click', (ev) => {
-    const nodeEl = ev.target.closest('.bp-full [data-node], .connect-bp [data-node]');
+    const nodeEl = ev.target.closest('.bp-full [data-node], .task-body:not(.locked) .connect-bp [data-node]');
     if (nodeEl) {
       const id = nodeEl.getAttribute('data-node');
       return state.screen === 'blueprint' ? showDrawer(id) : dispatch({ type: 'PICK_NODE', id });
@@ -277,6 +294,7 @@
       case 'option': return dispatch({ type: 'PICK_OPTION', index: idx });
       case 'clear': return dispatch({ type: 'CLEAR_EDGES' });
       case 'submit': return dispatch({ type: 'SUBMIT' });
+      case 'next-task': return dispatch({ type: 'NEXT_TASK' });
       case 'blueprint': return state.screen === 'blueprint' ? undefined : dispatch({ type: 'OPEN_BLUEPRINT' });
       case 'close': return dispatch({ type: 'CLOSE_BLUEPRINT' });
       case 'bp-reset': return panZoom && panZoom.reset();

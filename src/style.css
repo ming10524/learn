@@ -166,6 +166,13 @@ svg.blueprint .node.picked polygon { stroke: #fff; stroke-width: 6; }
 .edges { margin: 4px 0 8px; padding-left: 20px; }
 .feedback { display: flex; gap: 10px; align-items: center; margin-top: 12px; padding: 10px; border-radius: 8px; background: #3a2422; }
 .feedback p { margin: 2px 0; }
+.feedback.ok { background: #1f4a2c; border: 2px solid #5fbf6a; }
+.feedback .fb-title { font-weight: 700; color: #a6f0ae; }
+.feedback .fb-hint { color: #ffe680; }
+.task-body { border: 0; padding: 0; margin: 0; min-width: 0; }
+.task-body.locked button, .task-body.locked .connect-bp { opacity: 0.7; cursor: default; }
+.task-body.locked .connect-bp { pointer-events: none; }
+.btn-go { background: #3f9b4b; }
 .submit-bar { margin-top: 12px; }
 
 /* result */

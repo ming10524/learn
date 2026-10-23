@@ -46,6 +46,21 @@ test('tasks 1..3', () => {
   assert.ok(validateLevel(four).some((m) => m.includes('tasks')));
 });
 
+test('every task needs explain (<= 120); hint optional (<= 80)', () => {
+  const noExplain = structuredClone(LEVELS[0]);
+  delete noExplain.tasks[0].explain;
+  assert.ok(validateLevel(noExplain).some((m) => m.includes('explain missing')));
+  const longExplain = structuredClone(LEVELS[0]);
+  longExplain.tasks[0].explain = 'x'.repeat(121);
+  assert.ok(validateLevel(longExplain).some((m) => m.includes('explain exceeds 120')));
+  const longHint = structuredClone(LEVELS[0]);
+  longHint.tasks[0].hint = 'x'.repeat(81);
+  assert.ok(validateLevel(longHint).some((m) => m.includes('hint exceeds 80')));
+  const noHint = structuredClone(LEVELS[0]);
+  delete noHint.tasks[0].hint;
+  assert.deepEqual(validateLevel(noHint), []);
+});
+
 test('other task types are checked', () => {
   const mk = (task) => ({ ...structuredClone(LEVELS[0]), tasks: [task] });
   assert.ok(validateLevel(mk({ type: 'order', prompt: 'p', items: ['a', 'b'], answer: [0, 0] })).length);

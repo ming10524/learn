@@ -41,6 +41,12 @@ function validateLevel(level) {
     level.tasks.forEach((t, i) => {
       const e = (m) => err('tasks[' + i + '] ' + m);
       if (!t || !isStr(t.prompt)) return e('prompt missing');
+      if (!isStr(t.explain)) e('explain missing');
+      else if (len(t.explain) > 120) e('explain exceeds 120 chars');
+      if (t.hint !== undefined) {
+        if (!isStr(t.hint)) e('hint must be non-empty string');
+        else if (len(t.hint) > 80) e('hint exceeds 80 chars');
+      }
       if (t.type === 'fill') {
         if (!isStr(t.yaml)) return e('yaml missing');
         if (lines(t.yaml) > 15) e('yaml exceeds 15 lines');
@@ -55,7 +61,6 @@ function validateLevel(level) {
         if (sorted.length !== n || !sorted.every((v, k) => v === k)) e('answer is not a permutation of items indexes');
       } else if (t.type === 'diagnose') {
         if (!isStr(t.output)) e('output missing');
-        if (!isStr(t.explain)) e('explain missing');
         if (!Array.isArray(t.options)) return e('options must be array');
         if (!Number.isInteger(t.answer) || t.answer < 0 || t.answer >= t.options.length) e('answer out of options range');
       } else if (t.type === 'connect') {

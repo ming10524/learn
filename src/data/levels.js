@@ -4,10 +4,13 @@
 //   teach: { text: string, yaml?: string }[],     // 教學卡
 //   tasks: Task[],                                // 1~3 題
 //   realWorld: string }                           // 一行真實指令
-// Task =
+// Task = TaskBody & {
+//   explain: string,   // 必填：答對後顯示的說明卡（教學重點），≤ 120 字
+//   hint?: string }    // 選填：答錯時的提示，≤ 80 字，不可直接說出答案
+// TaskBody =
 //   { type:'fill', prompt, yaml: string /* 以 ___1___ 標空格 */, chips: string[], answer: string[] /* 依空格序 */ }
 // | { type:'order', prompt, items: string[], answer: number[] /* items 的正確索引順序 */ }
-// | { type:'diagnose', prompt, output: string /* 模擬 kubectl 輸出 */, options: string[], answer: number, explain: string }
+// | { type:'diagnose', prompt, output: string /* 模擬 kubectl 輸出 */, options: string[], answer: number }
 // | { type:'connect', prompt, nodes: string[] /* 藍圖節點 id */, edges: {from,to,kind:'own'|'ref'}[] /* 正解 */,
 //     rules?: Rule[], ctx?: { [path: string]: string } /* rules 比對用的靜態值，例如 {'svc.selector.app':'web'} */ }
 // Rule = { kind:'equal', a: string, b: string, message: string }   // 例如 selector 與 labels
@@ -43,6 +46,7 @@ const LEVELS = [
         yaml: 'apiVersion: v1\nkind: ___1___\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    ___2___: nginx:1.27\n    ports:\n    - ___3___: 80',
         chips: ['Pod', 'Deployment', 'image', 'containerPort', 'containerPorts', 'port'],
         answer: ['Pod', 'image', 'containerPort'],
+        explain: 'kind 決定這份 YAML 建立什麼物件；image 指定容器要跑的映像檔；containerPort 只是宣告容器聽的 port，實際對外還要靠 Service。',
       },
       {
         type: 'diagnose',
@@ -51,6 +55,7 @@ const LEVELS = [
         options: ['image 名稱打錯', '節點記憶體不夠', '程式啟動後當掉', 'Service 沒有建立'],
         answer: 0,
         explain: 'ImagePullBackOff 代表拉不到 image。仔細看：ngnix 應該是 nginx。改好 image 名稱再 apply 一次。',
+        hint: 'ImagePullBackOff 表示卡在哪一步？再對照 describe 裡的 Image 欄位，逐字看一遍。',
       },
     ],
     realWorld: 'kubectl describe pod <name>',
@@ -87,6 +92,7 @@ const LEVELS = [
         prompt: '排出 Pod 從建立到結束依序經過的狀態。',
         items: ['Running', 'Pending', 'Succeeded / Failed', 'ContainerCreating'],
         answer: [1, 3, 0, 2],
+        explain: 'Pod 先是 Pending 等排程；排到節點後容器進入 ContainerCreating；啟動成功變 Running；結束時依結果變成 Succeeded 或 Failed。',
       },
       {
         type: 'diagnose',
@@ -95,6 +101,7 @@ const LEVELS = [
         options: ['CrashLoopBackOff，看 kubectl logs --previous', 'ImagePullBackOff，改 image 名稱', 'Pending，加開節點', '節點壞了，重開節點'],
         answer: 0,
         explain: '容器啟動後以 Exit Code 1 結束，kubelet 一再重啟它，這就是 CrashLoopBackOff。用 --previous 看上一次當掉前的 log。',
+        hint: '注意 Restart Count 和 BackOff 事件：容器有拉到 image，也真的啟動過。',
       },
       {
         type: 'diagnose',
@@ -103,6 +110,7 @@ const LEVELS = [
         options: ['CrashLoopBackOff，程式有錯', 'Pending，requests 太大', 'ImagePullBackOff，image 不存在', 'Succeeded，工作已完成'],
         answer: 1,
         explain: '3 個節點都沒有足夠的記憶體放下這個 Pod 的 requests，scheduler 排不進去，Pod 停在 Pending。調小 requests 或加大節點。',
+        hint: '看 Events 的 FailedScheduling 訊息：scheduler 為什麼找不到能放的節點？',
       },
     ],
     realWorld: 'kubectl logs <pod> --previous',
@@ -138,6 +146,7 @@ const LEVELS = [
         yaml: '# Pod labels -> app: web\napiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  type: ClusterIP\n  selector:\n    app: ___1___\n  ports:\n  - port: 80\n    targetPort: 8080',
         chips: ['web', 'api', 'nginx'],
         answer: ['web'],
+        explain: 'Service 用 selector 找 Pod：selector 的 app 要和 Pod labels 的 app 完全相同。對不上時 Service 不會報錯，只是沒有 endpoints，流量送不出去。',
       },
       {
         type: 'connect',
@@ -152,6 +161,8 @@ const LEVELS = [
           { kind: 'equal', a: 'svc.selector.app', b: 'pod.labels.app', message: 'Service 的 selector 要和 Pod 的 labels 一致。' },
         ],
         ctx: { 'svc.selector.app': 'web', 'pod.labels.app': 'web' },
+        explain: 'Deployment 擁有 ReplicaSet，ReplicaSet 擁有 Pod；Service 只靠 selector 參照 Pod，不擁有它。Pod 換了一批，Service 照樣用 labels 找到新的 Pod。',
+        hint: '分清兩種關係：誰負責建立並維持 Pod 數量（擁有）？誰只是把流量導過去（參照）？',
       },
       {
         type: 'fill',
@@ -159,6 +170,7 @@ const LEVELS = [
         yaml: 'apiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  selector:\n    app: web\n  ports:\n  - port: ___1___\n    ___2___: 8080',
         chips: ['80', '8080', 'targetPort', 'containerPort', 'nodePort'],
         answer: ['80', 'targetPort'],
+        explain: 'port 是其他 Pod 呼叫 Service 用的 port（web:80）；targetPort 是轉送到容器實際聽的 port（8080）。containerPort 寫在 Pod 裡，不寫在 Service。',
       },
     ],
     realWorld: 'kubectl get svc -o wide',

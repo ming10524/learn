@@ -21,6 +21,8 @@ function reduce(state, action, ctx) {
   const task = level && state.phase === 'task' ? level.tasks[state.taskIndex] : null;
   const ts = state.taskState;
   const withTs = (patch) => ({ ...state, taskState: { ...ts, ...patch } });
+  // 答對後顯示說明卡：鎖住作答，只接受 NEXT_TASK
+  const locked = !!(ts && ts.feedback && ts.feedback.ok === true);
 
   switch (action.type) {
     case 'START_LEVEL':
@@ -39,9 +41,11 @@ function reduce(state, action, ctx) {
     }
     case 'CHIP':
       if (!task || task.type !== 'fill') return state;
+      if (locked) return state;
       return withTs({ filled: check.applyChip(ts.filled, action.slot, action.chip), feedback: null });
     case 'PICK_ORDER': {
       if (!task || task.type !== 'order') return state;
+      if (locked) return state;
       const seq = ts.sequence.includes(action.index)
         ? ts.sequence.filter((i) => i !== action.index)
         : ts.sequence.concat(action.index);
@@ -49,9 +53,11 @@ function reduce(state, action, ctx) {
     }
     case 'PICK_OPTION':
       if (!task || task.type !== 'diagnose') return state;
+      if (locked) return state;
       return withTs({ choice: action.index, feedback: null });
     case 'PICK_NODE': {
       if (!task || task.type !== 'connect') return state;
+      if (locked) return state;
       if (ts.from === null) return withTs({ from: action.id, feedback: null });
       if (action.id === ts.from) return withTs({ from: null, feedback: null }); // 再點一次起點＝取消
       const dup = ts.edges.some((e) => e.from === ts.from && e.to === action.id);
@@ -60,9 +66,10 @@ function reduce(state, action, ctx) {
     }
     case 'CLEAR_EDGES':
       if (!task || task.type !== 'connect') return state;
+      if (locked) return state;
       return withTs({ edges: [], from: null, feedback: null });
     case 'SUBMIT': {
-      if (!task) return state;
+      if (!task || locked) return state;
       // 尚未作答完：不算錯、不揭露解說
       const incomplete = task.type === 'fill' ? ts.filled.some((f) => f === null)
         : task.type === 'order' ? ts.sequence.length < task.items.length
@@ -74,7 +81,16 @@ function reduce(state, action, ctx) {
       else if (task.type === 'order') result = check.checkOrder(task, ts.sequence);
       else if (task.type === 'diagnose') result = check.checkDiagnose(task, ts.choice);
       else result = check.checkConnect(task, ts.edges, task.ctx || {});
-      if (!result.ok) return { ...state, wrong: state.wrong + 1, taskState: { ...ts, feedback: { ok: false, ...result } } };
+      if (!result.ok) {
+        // 答錯只給提示，不揭露說明（explain 含答案）
+        const { explain, ...detail } = result;
+        return { ...state, wrong: state.wrong + 1, taskState: { ...ts, feedback: { ...detail, ok: false, hint: task.hint || null } } };
+      }
+      // 答對：停在本題顯示說明卡，等 NEXT_TASK
+      return withTs({ feedback: { ok: true, explain: task.explain } });
+    }
+    case 'NEXT_TASK': {
+      if (!task || !locked) return state;
       const next = state.taskIndex + 1;
       if (next >= level.tasks.length) return { ...state, screen: 'result' };
       return { ...state, taskIndex: next, taskState: freshTaskState(level.tasks[next]) };

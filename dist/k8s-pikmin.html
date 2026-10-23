@@ -173,6 +173,13 @@ svg.blueprint .node.picked polygon { stroke: #fff; stroke-width: 6; }
 .edges { margin: 4px 0 8px; padding-left: 20px; }
 .feedback { display: flex; gap: 10px; align-items: center; margin-top: 12px; padding: 10px; border-radius: 8px; background: #3a2422; }
 .feedback p { margin: 2px 0; }
+.feedback.ok { background: #1f4a2c; border: 2px solid #5fbf6a; }
+.feedback .fb-title { font-weight: 700; color: #a6f0ae; }
+.feedback .fb-hint { color: #ffe680; }
+.task-body { border: 0; padding: 0; margin: 0; min-width: 0; }
+.task-body.locked button, .task-body.locked .connect-bp { opacity: 0.7; cursor: default; }
+.task-body.locked .connect-bp { pointer-events: none; }
+.btn-go { background: #3f9b4b; }
 .submit-bar { margin-top: 12px; }
 
 /* result */
@@ -213,10 +220,13 @@ window.ASSETS = {"sprites": {"manifest": {"pikmin_red": {"w": 24, "h": 24, "fps"
 //   teach: { text: string, yaml?: string }[],     // 教學卡
 //   tasks: Task[],                                // 1~3 題
 //   realWorld: string }                           // 一行真實指令
-// Task =
+// Task = TaskBody & {
+//   explain: string,   // 必填：答對後顯示的說明卡（教學重點），≤ 120 字
+//   hint?: string }    // 選填：答錯時的提示，≤ 80 字，不可直接說出答案
+// TaskBody =
 //   { type:'fill', prompt, yaml: string /* 以 ___1___ 標空格 */, chips: string[], answer: string[] /* 依空格序 */ }
 // | { type:'order', prompt, items: string[], answer: number[] /* items 的正確索引順序 */ }
-// | { type:'diagnose', prompt, output: string /* 模擬 kubectl 輸出 */, options: string[], answer: number, explain: string }
+// | { type:'diagnose', prompt, output: string /* 模擬 kubectl 輸出 */, options: string[], answer: number }
 // | { type:'connect', prompt, nodes: string[] /* 藍圖節點 id */, edges: {from,to,kind:'own'|'ref'}[] /* 正解 */,
 //     rules?: Rule[], ctx?: { [path: string]: string } /* rules 比對用的靜態值，例如 {'svc.selector.app':'web'} */ }
 // Rule = { kind:'equal', a: string, b: string, message: string }   // 例如 selector 與 labels
@@ -252,6 +262,7 @@ const LEVELS = [
         yaml: 'apiVersion: v1\nkind: ___1___\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    ___2___: nginx:1.27\n    ports:\n    - ___3___: 80',
         chips: ['Pod', 'Deployment', 'image', 'containerPort', 'containerPorts', 'port'],
         answer: ['Pod', 'image', 'containerPort'],
+        explain: 'kind 決定這份 YAML 建立什麼物件；image 指定容器要跑的映像檔；containerPort 只是宣告容器聽的 port，實際對外還要靠 Service。',
       },
       {
         type: 'diagnose',
@@ -260,6 +271,7 @@ const LEVELS = [
         options: ['image 名稱打錯', '節點記憶體不夠', '程式啟動後當掉', 'Service 沒有建立'],
         answer: 0,
         explain: 'ImagePullBackOff 代表拉不到 image。仔細看：ngnix 應該是 nginx。改好 image 名稱再 apply 一次。',
+        hint: 'ImagePullBackOff 表示卡在哪一步？再對照 describe 裡的 Image 欄位，逐字看一遍。',
       },
     ],
     realWorld: 'kubectl describe pod <name>',
@@ -296,6 +308,7 @@ const LEVELS = [
         prompt: '排出 Pod 從建立到結束依序經過的狀態。',
         items: ['Running', 'Pending', 'Succeeded / Failed', 'ContainerCreating'],
         answer: [1, 3, 0, 2],
+        explain: 'Pod 先是 Pending 等排程；排到節點後容器進入 ContainerCreating；啟動成功變 Running；結束時依結果變成 Succeeded 或 Failed。',
       },
       {
         type: 'diagnose',
@@ -304,6 +317,7 @@ const LEVELS = [
         options: ['CrashLoopBackOff，看 kubectl logs --previous', 'ImagePullBackOff，改 image 名稱', 'Pending，加開節點', '節點壞了，重開節點'],
         answer: 0,
         explain: '容器啟動後以 Exit Code 1 結束，kubelet 一再重啟它，這就是 CrashLoopBackOff。用 --previous 看上一次當掉前的 log。',
+        hint: '注意 Restart Count 和 BackOff 事件：容器有拉到 image，也真的啟動過。',
       },
       {
         type: 'diagnose',
@@ -312,6 +326,7 @@ const LEVELS = [
         options: ['CrashLoopBackOff，程式有錯', 'Pending，requests 太大', 'ImagePullBackOff，image 不存在', 'Succeeded，工作已完成'],
         answer: 1,
         explain: '3 個節點都沒有足夠的記憶體放下這個 Pod 的 requests，scheduler 排不進去，Pod 停在 Pending。調小 requests 或加大節點。',
+        hint: '看 Events 的 FailedScheduling 訊息：scheduler 為什麼找不到能放的節點？',
       },
     ],
     realWorld: 'kubectl logs <pod> --previous',
@@ -347,6 +362,7 @@ const LEVELS = [
         yaml: '# Pod labels -> app: web\napiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  type: ClusterIP\n  selector:\n    app: ___1___\n  ports:\n  - port: 80\n    targetPort: 8080',
         chips: ['web', 'api', 'nginx'],
         answer: ['web'],
+        explain: 'Service 用 selector 找 Pod：selector 的 app 要和 Pod labels 的 app 完全相同。對不上時 Service 不會報錯，只是沒有 endpoints，流量送不出去。',
       },
       {
         type: 'connect',
@@ -361,6 +377,8 @@ const LEVELS = [
           { kind: 'equal', a: 'svc.selector.app', b: 'pod.labels.app', message: 'Service 的 selector 要和 Pod 的 labels 一致。' },
         ],
         ctx: { 'svc.selector.app': 'web', 'pod.labels.app': 'web' },
+        explain: 'Deployment 擁有 ReplicaSet，ReplicaSet 擁有 Pod；Service 只靠 selector 參照 Pod，不擁有它。Pod 換了一批，Service 照樣用 labels 找到新的 Pod。',
+        hint: '分清兩種關係：誰負責建立並維持 Pod 數量（擁有）？誰只是把流量導過去（參照）？',
       },
       {
         type: 'fill',
@@ -368,6 +386,7 @@ const LEVELS = [
         yaml: 'apiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  selector:\n    app: web\n  ports:\n  - port: ___1___\n    ___2___: 8080',
         chips: ['80', '8080', 'targetPort', 'containerPort', 'nodePort'],
         answer: ['80', 'targetPort'],
+        explain: 'port 是其他 Pod 呼叫 Service 用的 port（web:80）；targetPort 是轉送到容器實際聽的 port（8080）。containerPort 寫在 Pod 裡，不寫在 Service。',
       },
     ],
     realWorld: 'kubectl get svc -o wide',
@@ -605,6 +624,12 @@ function validateLevel(level) {
     level.tasks.forEach((t, i) => {
       const e = (m) => err('tasks[' + i + '] ' + m);
       if (!t || !isStr(t.prompt)) return e('prompt missing');
+      if (!isStr(t.explain)) e('explain missing');
+      else if (len(t.explain) > 120) e('explain exceeds 120 chars');
+      if (t.hint !== undefined) {
+        if (!isStr(t.hint)) e('hint must be non-empty string');
+        else if (len(t.hint) > 80) e('hint exceeds 80 chars');
+      }
       if (t.type === 'fill') {
         if (!isStr(t.yaml)) return e('yaml missing');
         if (lines(t.yaml) > 15) e('yaml exceeds 15 lines');
@@ -619,7 +644,6 @@ function validateLevel(level) {
         if (sorted.length !== n || !sorted.every((v, k) => v === k)) e('answer is not a permutation of items indexes');
       } else if (t.type === 'diagnose') {
         if (!isStr(t.output)) e('output missing');
-        if (!isStr(t.explain)) e('explain missing');
         if (!Array.isArray(t.options)) return e('options must be array');
         if (!Number.isInteger(t.answer) || t.answer < 0 || t.answer >= t.options.length) e('answer out of options range');
       } else if (t.type === 'connect') {
@@ -1081,6 +1105,8 @@ function reduce(state, action, ctx) {
   const task = level && state.phase === 'task' ? level.tasks[state.taskIndex] : null;
   const ts = state.taskState;
   const withTs = (patch) => ({ ...state, taskState: { ...ts, ...patch } });
+  // 答對後顯示說明卡：鎖住作答，只接受 NEXT_TASK
+  const locked = !!(ts && ts.feedback && ts.feedback.ok === true);
 
   switch (action.type) {
     case 'START_LEVEL':
@@ -1099,9 +1125,11 @@ function reduce(state, action, ctx) {
     }
     case 'CHIP':
       if (!task || task.type !== 'fill') return state;
+      if (locked) return state;
       return withTs({ filled: check.applyChip(ts.filled, action.slot, action.chip), feedback: null });
     case 'PICK_ORDER': {
       if (!task || task.type !== 'order') return state;
+      if (locked) return state;
       const seq = ts.sequence.includes(action.index)
         ? ts.sequence.filter((i) => i !== action.index)
         : ts.sequence.concat(action.index);
@@ -1109,9 +1137,11 @@ function reduce(state, action, ctx) {
     }
     case 'PICK_OPTION':
       if (!task || task.type !== 'diagnose') return state;
+      if (locked) return state;
       return withTs({ choice: action.index, feedback: null });
     case 'PICK_NODE': {
       if (!task || task.type !== 'connect') return state;
+      if (locked) return state;
       if (ts.from === null) return withTs({ from: action.id, feedback: null });
       if (action.id === ts.from) return withTs({ from: null, feedback: null }); // 再點一次起點＝取消
       const dup = ts.edges.some((e) => e.from === ts.from && e.to === action.id);
@@ -1120,9 +1150,10 @@ function reduce(state, action, ctx) {
     }
     case 'CLEAR_EDGES':
       if (!task || task.type !== 'connect') return state;
+      if (locked) return state;
       return withTs({ edges: [], from: null, feedback: null });
     case 'SUBMIT': {
-      if (!task) return state;
+      if (!task || locked) return state;
       // 尚未作答完：不算錯、不揭露解說
       const incomplete = task.type === 'fill' ? ts.filled.some((f) => f === null)
         : task.type === 'order' ? ts.sequence.length < task.items.length
@@ -1134,7 +1165,16 @@ function reduce(state, action, ctx) {
       else if (task.type === 'order') result = check.checkOrder(task, ts.sequence);
       else if (task.type === 'diagnose') result = check.checkDiagnose(task, ts.choice);
       else result = check.checkConnect(task, ts.edges, task.ctx || {});
-      if (!result.ok) return { ...state, wrong: state.wrong + 1, taskState: { ...ts, feedback: { ok: false, ...result } } };
+      if (!result.ok) {
+        // 答錯只給提示，不揭露說明（explain 含答案）
+        const { explain, ...detail } = result;
+        return { ...state, wrong: state.wrong + 1, taskState: { ...ts, feedback: { ...detail, ok: false, hint: task.hint || null } } };
+      }
+      // 答對：停在本題顯示說明卡，等 NEXT_TASK
+      return withTs({ feedback: { ok: true, explain: task.explain } });
+    }
+    case 'NEXT_TASK': {
+      if (!task || !locked) return state;
       const next = state.taskIndex + 1;
       if (next >= level.tasks.length) return { ...state, screen: 'result' };
       return { ...state, taskIndex: next, taskState: freshTaskState(level.tasks[next]) };
@@ -1294,20 +1334,25 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
       '<ul class="edges">' + (edges || '<li class="hint">尚未連線</li>') + '</ul>' + btn('clear', '清除', '', 'btn-ghost');
   }
 
-  function renderFeedback(task, fb) {
-    if (!fb || fb.ok) return '';
+  function renderFeedback(task, fb, color) {
+    if (!fb) return '';
+    if (fb.ok) {
+      return '<div class="feedback ok">' + animSprite('pikmin_' + color, 'idle', 2) +
+        '<div><p class="fb-title">答對了！</p><p>' + esc(task.explain || '') + '</p></div></div>';
+    }
     if (fb.incomplete) return '<div class="feedback"><div><p>還沒作答完</p></div></div>';
     const lines = [];
     const label = (id) => (NODE_BY_ID.get(id) || { label: id }).label;
     if (task.type === 'fill') lines.push('紅色的空格不對，再想想。');
     if (task.type === 'order') lines.push(fb.wrong && fb.wrong.length ? '紅色的步驟順序不對。' : '還沒排完所有步驟。');
-    if (task.type === 'diagnose') lines.push(fb.explain || '請先選一個答案。');
+    if (task.type === 'diagnose') lines.push('這個判斷不對，再看一次輸出。');
     if (task.type === 'connect') {
       (fb.missing || []).forEach((e) => lines.push('少了：' + label(e.from) + ' → ' + label(e.to)));
       (fb.extra || []).forEach((e) => lines.push('多了：' + label(e.from) + ' → ' + label(e.to)));
       (fb.ruleErrors || []).forEach((m) => lines.push(m));
     }
-    return '<div class="feedback">' + animSprite('bulborb', 'bite', 2) + '<div>' + lines.map((l) => '<p>' + esc(l) + '</p>').join('') + '</div></div>';
+    const hint = fb.hint ? '<p class="fb-hint">提示：' + esc(fb.hint) + '</p>' : '';
+    return '<div class="feedback">' + animSprite('bulborb', 'bite', 2) + '<div>' + lines.map((l) => '<p>' + esc(l) + '</p>').join('') + hint + '</div></div>';
   }
 
   function renderLevel() {
@@ -1322,8 +1367,13 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
     const ts = state.taskState;
     const body = task.type === 'fill' ? renderFill(task, ts) : task.type === 'order' ? renderOrder(task, ts)
       : task.type === 'diagnose' ? renderDiagnose(task, ts) : renderConnect(task, ts);
-    return head + '<section class="task"><p class="prompt">' + esc(task.prompt) + '</p>' + body + renderFeedback(task, ts.feedback) +
-      '<div class="submit-bar">' + btn('submit', '提交', '', 'btn-wide') + '</div></section>';
+    // 答對後鎖住作答區（fieldset disabled 讓內部按鈕全部停用），提交鈕換成下一題
+    const done = !!(ts.feedback && ts.feedback.ok);
+    const last = state.taskIndex + 1 >= level.tasks.length;
+    const action = done ? btn('next-task', last ? '撿起零件' : '下一題', '', 'btn-wide btn-go') : btn('submit', '提交', '', 'btn-wide');
+    return head + '<section class="task"><p class="prompt">' + esc(task.prompt) + '</p>' +
+      '<fieldset class="task-body' + (done ? ' locked' : '') + '"' + (done ? ' disabled' : '') + '>' + body + '</fieldset>' +
+      renderFeedback(task, ts.feedback, level.color) + '<div class="submit-bar">' + action + '</div></section>';
   }
 
   function renderResult() {
@@ -1395,19 +1445,26 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
   function dispatch(action) {
     const prev = state;
     state = reduce(state, action, { levels: LEVELS, check: CHECK });
-    if (action.type === 'SUBMIT' && prev.screen !== 'result' && state.screen === 'result') {
+    if (prev.screen !== 'result' && state.screen === 'result') {
       save.recordStars(state.levelId, starsFor(state.wrong));
       save.setLastLevel(state.levelId);
     }
     const key = state.screen === 'level' && state.phase === 'task' ? state.levelId + '#' + state.taskIndex : null;
     if (key !== ui.taskKey) ui = { taskKey: key, slot: 0 };
     render();
-    if (action.type === 'NEXT_CARD' || action.type === 'START_LEVEL' || (action.type === 'SUBMIT' && key !== prev.levelId + '#' + prev.taskIndex)) window.scrollTo(0, 0);
+    if (action.type === 'NEXT_CARD' || action.type === 'START_LEVEL' || action.type === 'NEXT_TASK') window.scrollTo(0, 0);
+    else if (action.type === 'SUBMIT') {
+      // 讓回饋卡與下方的按鈕一起進入畫面
+      // sprite 在下一個 frame 才撐開高度，所以延後一個 frame 再捲動
+      const bar = app.querySelector('.submit-bar');
+      const go = () => bar && bar.isConnected && bar.scrollIntoView({ block: 'end' });
+      if (window.requestAnimationFrame) window.requestAnimationFrame(go); else go();
+    }
   }
 
   // ---------- 事件委派 ----------
   app.addEventListener('click', (ev) => {
-    const nodeEl = ev.target.closest('.bp-full [data-node], .connect-bp [data-node]');
+    const nodeEl = ev.target.closest('.bp-full [data-node], .task-body:not(.locked) .connect-bp [data-node]');
     if (nodeEl) {
       const id = nodeEl.getAttribute('data-node');
       return state.screen === 'blueprint' ? showDrawer(id) : dispatch({ type: 'PICK_NODE', id });
@@ -1432,6 +1489,7 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
       case 'option': return dispatch({ type: 'PICK_OPTION', index: idx });
       case 'clear': return dispatch({ type: 'CLEAR_EDGES' });
       case 'submit': return dispatch({ type: 'SUBMIT' });
+      case 'next-task': return dispatch({ type: 'NEXT_TASK' });
       case 'blueprint': return state.screen === 'blueprint' ? undefined : dispatch({ type: 'OPEN_BLUEPRINT' });
       case 'close': return dispatch({ type: 'CLOSE_BLUEPRINT' });
       case 'bp-reset': return panZoom && panZoom.reset();
