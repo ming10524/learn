@@ -111,7 +111,7 @@ function renderBlueprint(bp, opts) {
     if (!open) cls.push('locked');
     if (focus.has(n.id)) cls.push('focus');
     out.push('<g class="' + cls.join(' ') + '" data-node="' + bpEsc(n.id) + '" data-color="' + bpEsc(n.color) + '"' +
-      (open ? '' : ' style="pointer-events:none"') + '>' +
+      (open || !mini ? '' : ' style="pointer-events:none"') + '>' +
       '<polygon points="' + bpHexPoints(n.x, n.y, BP_HEX_R) + '"/>' +
       (n.id === 'pod' && pikmin ? bpPikminImage(n.x, n.y, pikmin) : '') +
       (mini ? '' :

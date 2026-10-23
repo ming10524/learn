@@ -195,13 +195,20 @@
   function renderBlueprintScreen() {
     return '<section class="bp-screen"><header class="row">' + btn('bp-reset', '重置視角', '', 'btn-ghost') + '<h2>太空船藍圖</h2>' + btn('close', '關閉') + '</header>' +
       '<div class="bp-full">' + renderBlueprint(BLUEPRINT, { unlocked: unlockedSet() }) + '</div>' +
-      '<p class="hint">單指拖曳平移、雙指縮放；點亮起的節點看說明</p><aside class="drawer" hidden></aside></section>';
+      '<p class="hint">單指拖曳平移、雙指縮放；點節點看說明，灰色代表尚未解鎖</p><aside class="drawer" hidden></aside></section>';
   }
 
   function showDrawer(id) {
     const n = NODE_BY_ID.get(id);
     const d = app.querySelector('.drawer');
     if (!n || !d) return;
+    if (!unlockedSet().has(n.unlockLevel)) {
+      const lv = levelById(n.unlockLevel);
+      d.innerHTML = '<header class="row"><h3>' + esc(n.label) + '（尚未解鎖）</h3>' + btn('drawer-close', '收起', '', 'btn-ghost') + '</header>' +
+        '<p>' + (lv ? '撿到第 ' + lv.order + ' 關的零件後開放' : '之後的關卡開放') + '</p>';
+      d.hidden = false;
+      return;
+    }
     d.innerHTML = '<header class="row"><h3>' + esc(n.label) + '</h3>' + btn('drawer-close', '收起', '', 'btn-ghost') + '</header>' +
       '<p>' + esc(n.blurb) + '</p><pre>' + esc(n.yaml) + '</pre><code class="real">' + esc(n.cmd) + '</code>';
     d.hidden = false;
@@ -272,6 +279,7 @@
     const nodeEl = ev.target.closest('.bp-full [data-node], .task-body:not(.locked) .connect-bp [data-node]');
     if (nodeEl) {
       const id = nodeEl.getAttribute('data-node');
+      if (state.screen !== 'blueprint' && nodeEl.classList.contains('locked')) return;
       return state.screen === 'blueprint' ? showDrawer(id) : dispatch({ type: 'PICK_NODE', id });
     }
     const el = ev.target.closest('[data-action]');

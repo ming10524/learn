@@ -59,13 +59,16 @@ test('edges match spec section 6', () => {
   assert.equal(BLUEPRINT.edges.length, own.length + ref.length);
 });
 
-test('renderBlueprint: locked nodes get class "node locked" and pointer-events:none', () => {
+test('renderBlueprint: locked nodes get class "node locked" ; tappable in full mode, pointer-events:none in mini', () => {
   const svg = renderBlueprint(BLUEPRINT, { unlocked: new Set(['pod-basics']) });
   const pod = nodeTag(svg, 'pod');
   assert.doesNotMatch(pod, /locked/);
   const svc = nodeTag(svg, 'svc');
   assert.match(svc, /class="node locked"/);
-  assert.match(svc, /pointer-events:none/);
+  assert.doesNotMatch(svc, /pointer-events:none/);
+  const mini = nodeTag(renderBlueprint(BLUEPRINT, { unlocked: new Set(['pod-basics']), mini: true }), 'svc');
+  assert.match(mini, /class="node locked"/);
+  assert.match(mini, /pointer-events:none/);
 });
 
 test('renderBlueprint: focus nodes and incident edges get class focus', () => {
