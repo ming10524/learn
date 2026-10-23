@@ -1462,6 +1462,199 @@ const LEVELS = [
     ],
     realWorld: 'kubectl describe vpa web',
   },
+  {
+    id: 'rbac',
+    order: 27,
+    area: 5,
+    title: 'RBAC',
+    color: 'yellow',
+    partName: '門禁卡',
+    blueprintFocus: ['sa', 'role', 'rb'],
+    story: [
+      '最終試煉的入口有一道閘門，只讓帶著通行證的皮克敏通過。',
+      '黃皮克敏負責通訊。歐利馬要決定誰能看、誰能改，誰什麼都不能碰。',
+    ],
+    teach: [
+      {
+        text: 'RBAC 決定「誰」能對「哪些資源」做「哪些動作」。權限只能加，不能扣；沒給的一律拒絕。',
+      },
+      {
+        text: 'Role 是一張權限清單，只在自己的 Namespace 有效。要跨整座叢集，改用 ClusterRole。',
+        yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  name: pod-reader\n  namespace: web\nrules:\n- apiGroups: [""]\n  resources: [pods]\n  verbs: [get, list, watch]',
+      },
+      {
+        text: 'RoleBinding 用 roleRef 指向 Role，用 subjects 指定給誰。roleRef 建立後不能改，要換只能刪掉重建。',
+      },
+      {
+        text: 'Pod 用 spec.serviceAccountName 指定身分，沒寫就用 default。用 kubectl auth can-i 驗證權限。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'connect',
+        prompt: '把通行證接起來：RoleBinding 參照 Role 與 ServiceAccount，Pod 帶著 ServiceAccount 出門。',
+        nodes: ['role', 'rb', 'sa', 'pod'],
+        edges: [
+          { from: 'rb', to: 'role', kind: 'ref' },
+          { from: 'rb', to: 'sa', kind: 'ref' },
+          { from: 'sa', to: 'pod', kind: 'ref' },
+        ],
+        explain: '三者都是參照，沒有擁有關係：刪掉 RoleBinding，Role 和 ServiceAccount 還在，只是權限斷了。Role 本身不指名任何人，要靠 RoleBinding 才生效。',
+        hint: 'Role 只是清單，誰把清單和身分連在一起？',
+      },
+      {
+        type: 'fill',
+        prompt: '把 Role pod-reader 綁給 ServiceAccount web。',
+        yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: web-read\n  namespace: web\nsubjects:\n- kind: ___1___\n  name: web\n  namespace: web\nroleRef:\n  apiGroup: rbac.authorization.k8s.io\n  kind: ___2___\n  name: pod-reader',
+        chips: ['ServiceAccount', 'Role', 'Pod', 'RoleBinding', 'ClusterRoleBinding'],
+        answer: ['ServiceAccount', 'Role'],
+        explain: 'subjects 可以是 User、Group 或 ServiceAccount，ServiceAccount 要寫 namespace。roleRef 也能指向 ClusterRole，權限仍只在這個 Namespace 生效。',
+        hint: '一格填「身分」的種類，一格填「權限清單」的種類。',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'web 只綁了上一題的 pod-reader。這行輸出代表什麼？',
+        output: '$ kubectl auth can-i delete pods --as=system:serviceaccount:web:web -n web\nno',
+        options: [
+          'ServiceAccount web 沒有刪除 Pod 的權限，因為 Role 的 verbs 沒有 delete',
+          'ServiceAccount web 不存在',
+          'Namespace web 裡沒有任何 Pod',
+          'kubectl 的 context 設錯了',
+        ],
+        answer: 0,
+        explain: 'can-i 只回 yes 或 no，不會真的執行動作，適合上線前檢查。pod-reader 只給 get、list、watch，要刪除就得在 verbs 加 delete。最小權限：只給剛好夠用的。',
+        hint: '回頭看 pod-reader 的 verbs 列了哪些動作。',
+      },
+    ],
+    realWorld: 'kubectl auth can-i list pods --as=system:serviceaccount:web:web -n web',
+  },
+  {
+    id: 'pod-security',
+    order: 28,
+    area: 5,
+    title: 'Pod Security Admission 與 securityContext',
+    color: 'red',
+    partName: '防護罩',
+    blueprintFocus: ['ns', 'pod'],
+    story: [
+      '洞窟深處瀰漫毒氣。沒穿防護裝的皮克敏，一進去就會被擋下來。',
+      '紅皮克敏排好隊，歐利馬要先確認每隻都扣好安全扣。',
+    ],
+    teach: [
+      {
+        text: 'PodSecurityPolicy 在 1.25 已移除。改用內建的 Pod Security Admission：在 Namespace 貼 label。',
+      },
+      {
+        text: '三個等級：privileged 不限制；baseline 擋已知的提權做法；restricted 最嚴格，要求強化設定。',
+        yaml: 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: web\n  labels:\n    pod-security.kubernetes.io/enforce: restricted\n    pod-security.kubernetes.io/warn: restricted',
+      },
+      {
+        text: '三種模式：enforce 違規就拒絕建立 Pod；warn 只回警告給使用者；audit 寫進稽核日誌。三者可設不同等級。',
+      },
+      {
+        text: 'restricted 要求容器：不以 root 執行、禁止提權、丟掉所有 capabilities、使用 RuntimeDefault seccomp。',
+        yaml: 'securityContext:\n  runAsNonRoot: true\n  allowPrivilegeEscalation: false\n  capabilities:\n    drop: ["ALL"]\n  seccompProfile:\n    type: RuntimeDefault',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '讓 Namespace web 直接拒絕不符最嚴格等級的 Pod。',
+        yaml: 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: web\n  labels:\n    pod-security.kubernetes.io/___1___: ___2___',
+        chips: ['enforce', 'warn', 'restricted', 'baseline', 'privileged'],
+        answer: ['enforce', 'restricted'],
+        explain: 'enforce 只檢查新建立的 Pod，已在跑的不會被趕走。可以再加 enforce-version 釘住版本，避免叢集升級後規則悄悄變嚴。',
+        hint: '要「擋下來」，不是「提醒」；要最嚴格的那一級。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '想先在 kubectl apply 時看到哪些 Pod 會違規，但暫時不擋部署。Namespace 該加哪個 label？',
+        options: [
+          'pod-security.kubernetes.io/enforce: restricted',
+          'pod-security.kubernetes.io/warn: restricted',
+          'pod-security.kubernetes.io/audit: restricted',
+          'pod-security.kubernetes.io/enforce: privileged',
+        ],
+        answer: 1,
+        explain: 'warn 把警告直接回給執行 kubectl 的人；audit 只寫進 API server 的稽核日誌，終端機看不到。常見做法：先開 warn 與 audit，清完違規再開 enforce。',
+        hint: '三種模式裡，哪一種的訊息會出現在你的終端機？',
+      },
+      {
+        type: 'fill',
+        prompt: '補上 restricted 要求的兩個欄位，讓這個 Pod 能進入 web。',
+        yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginxinc/nginx-unprivileged:1.27\n    securityContext:\n      ___1___: true\n      ___2___: false\n      capabilities:\n        drop: ["ALL"]\n      seccompProfile:\n        type: RuntimeDefault',
+        chips: ['runAsNonRoot', 'allowPrivilegeEscalation', 'runAsUser', 'privileged', 'readOnlyRootFilesystem'],
+        answer: ['runAsNonRoot', 'allowPrivilegeEscalation'],
+        explain: 'runAsNonRoot 要求映像檔真的用非 root 使用者跑，否則 kubelet 拒絕啟動容器；所以這裡換成 nginx-unprivileged。privileged: false 只過得了 baseline。',
+        hint: '一個管「用誰的身分跑」，一個管「能不能拿到更多權限」。',
+      },
+    ],
+    realWorld: 'kubectl label --dry-run=server --overwrite ns web pod-security.kubernetes.io/enforce=restricted',
+  },
+  {
+    id: 'helm',
+    order: 29,
+    area: 5,
+    title: 'Helm 與 Kustomize',
+    color: 'blue',
+    partName: '機械臂',
+    blueprintFocus: ['helm'],
+    story: [
+      '最後一批零件要一次組裝。歐利馬不想一個一個搬，想把整套打包好。',
+      '藍皮克敏扛來一本組裝手冊：同一份藍圖，換幾個參數就能用在不同地方。',
+    ],
+    teach: [
+      {
+        text: 'Helm 是 Kubernetes 的套件管理工具。chart 是一包 YAML 樣板，values.yaml 放可調整的值，裝進叢集的實例叫 release。',
+      },
+      {
+        text: '樣板用 {{ .Values.xxx }} 讀 values。換環境只要換一份 values 檔，樣板不用動。',
+        yaml: '# values.yaml\nreplicaCount: 3\nimage:\n  tag: "1.27"\n\n# templates/deployment.yaml（節錄）\nspec:\n  replicas: {{ .Values.replicaCount }}',
+      },
+      {
+        text: 'helm upgrade --install 沒裝過就安裝、裝過就升級。每次都記一個 revision，出錯用 helm rollback 退回。',
+      },
+      {
+        text: 'Kustomize 不用樣板：base 放共用 YAML，overlays 依環境疊加修改。kubectl 內建，用 kubectl apply -k。',
+        yaml: '# overlays/prod/kustomization.yaml\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n- ../../base\nreplicas:\n- name: web\n  count: 5',
+      },
+    ],
+    tasks: [
+      {
+        type: 'match',
+        prompt: '這些東西各屬於哪個工具？',
+        items: ['Chart.yaml', 'values.yaml', '{{ .Values.replicaCount }}', 'helm rollback', 'overlays/prod', 'kustomization.yaml', 'kubectl apply -k'],
+        buckets: ['Helm', 'Kustomize'],
+        answer: [0, 0, 0, 0, 1, 1, 1],
+        explain: 'Helm 靠樣板加 values 產生 YAML，還會記錄 release 歷史；Kustomize 直接疊加修改原始 YAML，沒有樣板語法，也沒有 release 概念。兩者也能混用。',
+        hint: '有大括號樣板、有版本紀錄的是一邊；靠目錄疊加的是另一邊。',
+      },
+      {
+        type: 'fill',
+        prompt: '第一次把 chart 裝成 release web，之後改了 values 再升級。',
+        yaml: '# 第一次安裝\nhelm ___1___ web ./chart -f ___2___ -n web\n\n# 改了 values 之後\nhelm ___3___ web ./chart -f values.yaml -n web',
+        chips: ['install', 'values.yaml', 'upgrade', 'Chart.yaml', 'create', 'apply'],
+        answer: ['install', 'values.yaml', 'upgrade'],
+        explain: 'Chart.yaml 描述 chart 本身的名稱與版本，不是給 -f 用的設定值。CI 裡常直接寫 helm upgrade --install，第一次和之後都用同一行。',
+        hint: '-f 吃的是「可調整的值」那份檔案。',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'revision 2 上線後 Pod 一直 CrashLoopBackOff。要退回 revision 1，用哪個指令？',
+        output: '$ helm history web -n web\nREVISION  UPDATED                   STATUS      CHART      APP VERSION  DESCRIPTION\n1         Sat Oct 24 10:02:11 2026  superseded  web-0.1.0  1.0          Install complete\n2         Sat Oct 24 11:15:40 2026  deployed    web-0.2.0  1.1          Upgrade complete',
+        options: [
+          'helm rollback web 1 -n web',
+          'helm uninstall web -n web',
+          'kubectl rollout undo deploy/web -n web',
+          'helm install web ./chart -n web',
+        ],
+        answer: 0,
+        explain: 'rollback 會產生新的 revision 3，內容等於 revision 1。用 kubectl rollout undo 只退 Deployment，Helm 的紀錄還停在 revision 2，下次升級又會蓋回去。',
+        hint: '用同一個工具退版，紀錄才對得起來。',
+      },
+    ],
+    realWorld: 'helm upgrade --install web ./chart -f values.yaml -n web',
+  },
 ];
 
 if (typeof module !== 'undefined') module.exports = { LEVELS };
