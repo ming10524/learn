@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyChip, checkFill, checkOrder, checkDiagnose, checkConnect, starsFor } = require('../src/engine/interactions.js');
+const { applyChip, checkFill, checkOrder, checkDiagnose, checkConnect, checkMatch, checkSlider, starsFor } = require('../src/engine/interactions.js');
 
 test('applyChip 覆寫已填格且不改原陣列', () => {
   const orig = ['a', 'b', null];
@@ -59,4 +59,24 @@ test('starsFor', () => {
   assert.equal(starsFor(2), 2);
   assert.equal(starsFor(3), 1);
   assert.equal(starsFor(9), 1);
+});
+
+test('checkMatch 全對 / 第 2 項錯', () => {
+  const task = { items: ['a', 'b', 'c'], buckets: ['X', 'Y'], answer: [0, 1, 1] };
+  assert.deepEqual(checkMatch(task, [0, 1, 1]), { ok: true, wrong: [] });
+  assert.deepEqual(checkMatch(task, [0, 0, 1]), { ok: false, wrong: [1] });
+  assert.deepEqual(checkMatch(task, [0, null, 1]), { ok: false, wrong: [1] });
+});
+
+test('checkSlider 等值、區間內、區間外', () => {
+  assert.deepEqual(checkSlider({ answer: 3 }, 3), { ok: true });
+  assert.deepEqual(checkSlider({ answer: 3 }, 4), { ok: false });
+  const range = { answer: { min: 20, max: 30 } };
+  assert.deepEqual(checkSlider(range, 20), { ok: true });
+  assert.deepEqual(checkSlider(range, 25), { ok: true });
+  assert.deepEqual(checkSlider(range, 30), { ok: true });
+  assert.deepEqual(checkSlider(range, 35), { ok: false });
+  assert.deepEqual(checkSlider(range, 10), { ok: false });
+  // 浮點步進誤差（0.1 * 3）仍算相等
+  assert.deepEqual(checkSlider({ answer: 0.3 }, 0.1 * 3), { ok: true });
 });

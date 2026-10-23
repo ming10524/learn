@@ -178,3 +178,139 @@ test('藍圖開關、GO_HOME、未知 action', () => {
   assert.equal(run(s0, { type: 'GO_HOME' }).levelId, null);
   assert.equal(reduce(s0, { type: 'NOPE' }, ctx), s0);
 });
+
+test('故事介紹頁：OPEN_INTRO / CLOSE_INTRO 記住並回到來源畫面', () => {
+  const home = initialState([L], {});
+  let s = run(home, { type: 'OPEN_INTRO' });
+  assert.equal(s.screen, 'intro');
+  assert.equal(s.returnScreen, 'home');
+  s = run(s, { type: 'CLOSE_INTRO' });
+  assert.equal(s.screen, 'home');
+  assert.equal(s.returnScreen, null);
+  // 沒有 returnScreen 時回首頁
+  const bare = { ...initialState([L], {}), screen: 'intro', returnScreen: null };
+  assert.equal(run(bare, { type: 'CLOSE_INTRO' }).screen, 'home');
+  // 不修改輸入
+  const frozen = Object.freeze({ ...home });
+  assert.equal(run(frozen, { type: 'OPEN_INTRO' }).screen, 'intro');
+  assert.equal(frozen.screen, 'home');
+});
+
+test('OPEN_INTRO 重入防呆：intro／blueprint 上忽略，從 level 開啟可回 level', () => {
+  const home = initialState([L], {});
+  const intro = run(home, { type: 'OPEN_INTRO' });
+  assert.equal(run(intro, { type: 'OPEN_INTRO' }), intro);
+  assert.equal(run(intro, { type: 'OPEN_BLUEPRINT' }), intro);
+  const bp = run(toTasks(), { type: 'OPEN_BLUEPRINT' });
+  assert.equal(run(bp, { type: 'OPEN_INTRO' }), bp);
+  let s = run(toTasks(), { type: 'OPEN_INTRO' });
+  assert.equal(s.screen, 'intro');
+  assert.equal(s.returnScreen, 'level');
+  s = run(s, { type: 'CLOSE_INTRO' });
+  assert.equal(s.screen, 'level');
+});
+
+// ---------- M1～M5：match、slider、純小測驗、總關、結尾 ----------
+const M = {
+  id: 'M',
+  final: true,
+  story: ['s'],
+  teach: [{ text: 't' }],
+  tasks: [
+    { type: 'match', prompt: '', items: ['a', 'b', 'c'], buckets: ['X', 'Y'], answer: [0, 1, 1], explain: 'me', hint: 'mh' },
+    { type: 'slider', prompt: '', label: 'n', min: 1, max: 10, step: 1, answer: { min: 3, max: 4 }, explain: 'se' },
+    { type: 'diagnose', prompt: '', options: ['p', 'q'], answer: 0, explain: 'qe' },
+  ],
+};
+const P = { ...M, id: 'P', final: false };
+const ctx2 = { levels: [M, P], check };
+const run2 = (s, ...as) => as.reduce((st, a) => reduce(st, a, ctx2), s);
+const toM = (id) => run2(initialState([M], {}), { type: 'START_LEVEL', levelId: id || 'M' }, { type: 'NEXT_CARD' }, { type: 'NEXT_CARD' });
+
+test('match：初始 taskState；PICK_ITEM -> PICK_BUCKET 指派；重指派；再點同一項取消選取', () => {
+  let s = toM();
+  assert.deepEqual(s.taskState, { assigned: [null, null, null], selectedItem: null, feedback: null });
+  assert.equal(run2(s, { type: 'PICK_BUCKET', index: 0 }), s, '沒選項目時點桶無效');
+  s = run2(s, { type: 'PICK_ITEM', index: 1 });
+  assert.equal(s.taskState.selectedItem, 1);
+  s = run2(s, { type: 'PICK_BUCKET', index: 0 });
+  assert.deepEqual(s.taskState.assigned, [null, 0, null]);
+  assert.equal(s.taskState.selectedItem, null);
+  s = run2(s, { type: 'PICK_ITEM', index: 1 }, { type: 'PICK_BUCKET', index: 1 });
+  assert.deepEqual(s.taskState.assigned, [null, 1, null], '已指派的項目可重點改桶');
+  s = run2(s, { type: 'PICK_ITEM', index: 2 }, { type: 'PICK_ITEM', index: 2 });
+  assert.equal(s.taskState.selectedItem, null);
+  s = run2(s, { type: 'PICK_ITEM', index: 0 }, { type: 'PICK_ITEM', index: 2 });
+  assert.equal(s.taskState.selectedItem, 2, '點另一項就改選該項');
+});
+
+test('match：未全部指派 SUBMIT 為 incomplete；放錯算錯並回傳 wrong；全對顯示說明', () => {
+  let s = run2(toM(), { type: 'PICK_ITEM', index: 0 }, { type: 'PICK_BUCKET', index: 0 }, { type: 'SUBMIT' });
+  assert.equal(s.wrong, 0);
+  assert.deepEqual(s.taskState.feedback, { ok: false, incomplete: true });
+  s = run2(s, { type: 'PICK_ITEM', index: 1 }, { type: 'PICK_BUCKET', index: 0 }, { type: 'PICK_ITEM', index: 2 }, { type: 'PICK_BUCKET', index: 1 }, { type: 'SUBMIT' });
+  assert.equal(s.wrong, 1);
+  assert.deepEqual(s.taskState.feedback, { ok: false, wrong: [1], hint: 'mh' });
+  s = run2(s, { type: 'PICK_ITEM', index: 1 });
+  assert.equal(s.taskState.feedback, null);
+  s = run2(s, { type: 'PICK_BUCKET', index: 1 }, { type: 'SUBMIT' });
+  assert.deepEqual(s.taskState.feedback, { ok: true, explain: 'me' });
+  assert.equal(run2(s, { type: 'PICK_ITEM', index: 0 }), s, '答對後鎖住');
+  assert.equal(run2(s, { type: 'PICK_BUCKET', index: 1 }), s, '答對後鎖住');
+});
+
+test('slider：初始為 min；未 touched 為 incomplete；區間外算錯；區間內答對', () => {
+  let s = run2(toM(), { type: 'PICK_ITEM', index: 0 }, { type: 'PICK_BUCKET', index: 0 }, { type: 'PICK_ITEM', index: 1 }, { type: 'PICK_BUCKET', index: 1 },
+    { type: 'PICK_ITEM', index: 2 }, { type: 'PICK_BUCKET', index: 1 }, { type: 'SUBMIT' }, NEXT);
+  assert.equal(s.taskIndex, 1);
+  assert.deepEqual(s.taskState, { value: 1, touched: false, feedback: null });
+  s = run2(s, { type: 'SUBMIT' });
+  assert.equal(s.wrong, 0);
+  assert.deepEqual(s.taskState.feedback, { ok: false, incomplete: true });
+  s = run2(s, { type: 'SET_SLIDER', value: 6 });
+  assert.deepEqual(s.taskState, { value: 6, touched: true, feedback: null });
+  s = run2(s, { type: 'SUBMIT' });
+  assert.equal(s.wrong, 1);
+  assert.equal(s.taskState.feedback.ok, false);
+  assert.equal(s.taskState.feedback.hint, null);
+  s = run2(s, { type: 'SET_SLIDER', value: '4' }, { type: 'SUBMIT' });
+  assert.equal(s.taskState.value, 4, '字串值轉為數字');
+  assert.deepEqual(s.taskState.feedback, { ok: true, explain: 'se' });
+  assert.equal(run2(s, { type: 'SET_SLIDER', value: 9 }), s, '答對後鎖住');
+});
+
+test('slider：SET_SLIDER clamp 到 min..max 並對齊 step', () => {
+  const S = { id: 'S', story: ['s'], teach: [{ text: 't' }], tasks: [
+    { type: 'slider', prompt: '', label: 'w', min: 0, max: 100, step: 10, answer: 50, explain: 'e' },
+  ] };
+  const c = { levels: [S], check };
+  const start = [{ type: 'START_LEVEL', levelId: 'S' }, { type: 'NEXT_CARD' }, { type: 'NEXT_CARD' }]
+    .reduce((st, a) => reduce(st, a, c), initialState([S], {}));
+  assert.equal(start.phase, 'task');
+  const val = (v) => reduce(start, { type: 'SET_SLIDER', value: v }, c).taskState.value;
+  assert.equal(val(150), 100, '超過 max 夾到 max');
+  assert.equal(val(-20), 0, '低於 min 夾到 min');
+  assert.equal(val(44), 40, '對齊 step（往下）');
+  assert.equal(val('46'), 50, '對齊 step（往上）、字串轉數字');
+  assert.equal(val('abc'), 0, '非數字當成 min');
+});
+
+test('純小測驗（diagnose 無 output）、final 關卡 SHOW_ENDING 只在 result 有效；非 final 無效', () => {
+  const finish = (id) => {
+    let s = run2(toM(id), { type: 'PICK_ITEM', index: 0 }, { type: 'PICK_BUCKET', index: 0 }, { type: 'PICK_ITEM', index: 1 }, { type: 'PICK_BUCKET', index: 1 },
+      { type: 'PICK_ITEM', index: 2 }, { type: 'PICK_BUCKET', index: 1 }, { type: 'SUBMIT' }, NEXT,
+      { type: 'SET_SLIDER', value: 3 }, { type: 'SUBMIT' }, NEXT);
+    assert.deepEqual(s.taskState, { choice: null, feedback: null });
+    assert.equal(run2(s, { type: 'SHOW_ENDING' }), s, 'task 階段 SHOW_ENDING 無效');
+    s = run2(s, { type: 'PICK_OPTION', index: 0 }, { type: 'SUBMIT' }, NEXT);
+    assert.equal(s.screen, 'result');
+    return s;
+  };
+  const r = finish('M');
+  const e = run2(r, { type: 'SHOW_ENDING' });
+  assert.equal(e.screen, 'ending');
+  assert.equal(run2(e, { type: 'GO_HOME' }).screen, 'home');
+  const rp = finish('P');
+  assert.equal(run2(rp, { type: 'SHOW_ENDING' }), rp, '非 final 關卡 SHOW_ENDING 無效');
+  assert.equal(run2(initialState([M], {}), { type: 'SHOW_ENDING' }).screen, 'home');
+});

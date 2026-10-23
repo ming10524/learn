@@ -4,7 +4,7 @@ const { BLUEPRINT } = require('../src/data/blueprint.js');
 const { renderBlueprint } = require('../src/engine/blueprint.js');
 
 const IDS = ['internet', 'helm', 'gw', 'route', 'svc', 'deploy', 'rs', 'pod', 'sts', 'cm',
-  'secret', 'pvc', 'pv', 'sc', 'hpa', 'sa', 'role', 'rb', 'ns', 'metrics'];
+  'secret', 'pvc', 'pv', 'sc', 'hpa', 'sa', 'role', 'rb', 'ns', 'metrics', 'lr', 'quota'];
 const byId = new Map(BLUEPRINT.nodes.map((n) => [n.id, n]));
 const hasEdge = (from, to, kind) =>
   BLUEPRINT.edges.some((e) => e.from === from && e.to === to && (!kind || e.kind === kind));
@@ -14,7 +14,7 @@ const nodeTag = (svg, id) => {
   return m[0];
 };
 
-test('blueprint has viewBox size and the 20 node ids', () => {
+test('blueprint has viewBox size and the 22 node ids', () => {
   assert.equal(BLUEPRINT.width, 720);
   assert.equal(BLUEPRINT.height, 1100);
   assert.deepEqual(BLUEPRINT.nodes.map((n) => n.id).sort(), IDS.slice().sort());
@@ -145,4 +145,22 @@ test('storage labels are short so they fit their box', () => {
   for (const id of ['pvc', 'pv', 'sc']) {
     assert.ok(BLUEPRINT.nodes.find((n) => n.id === id).label.length <= 12, id);
   }
+});
+
+test('lr / quota：在 ns-web 框內、由 limitrange 解鎖、與其他節點中心距 ≥ 100', () => {
+  const ns = BLUEPRINT.groups.find((g) => g.id === 'ns-web');
+  for (const id of ['lr', 'quota']) {
+    const n = byId.get(id);
+    assert.equal(n.unlockLevel, 'limitrange');
+    assert.equal(n.group, 'ns-web');
+    assert.ok(n.x - 32 >= ns.x && n.x + 32 <= ns.x + ns.w && n.y - 32 >= ns.y && n.y + 46 <= ns.y + ns.h, id + ' inside ns-web');
+    for (const o of BLUEPRINT.nodes) {
+      if (o.id !== id) assert.ok(Math.hypot(o.x - n.x, o.y - n.y) >= 100, id + '/' + o.id);
+    }
+  }
+});
+
+test('renderBlueprint: 每個 Node 框的 pod 旁各一隻皮克敏', () => {
+  const svg = renderBlueprint(BLUEPRINT, { unlocked: new Set(['pod-basics']), assets: { pikmin: 'data:image/png;base64,AAA' } });
+  assert.equal((svg.match(/<image class="pikmin/g) || []).length, 1 + BLUEPRINT.podSlots.length);
 });

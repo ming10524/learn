@@ -122,7 +122,7 @@ Day 30「之後學什麼」：改為破關後的結尾字幕（Operator/CRD、Gi
 
 ### 版面（直式，由外到內）
 - 最外層虛線框：`cluster`
-- 內層淺色框：`Namespace`（總關會出現兩個：`web`、`data`）
+- 內層淺色框：`Namespace`（總關只有一個：`shop`，web、api、db 都放在裡面）
 - Namespace 內 1～3 個實線框：`Node`；Node 裡面站著皮克敏 = Pod
 - cluster 外左側：Internet / Load balancer、Helm；外右側：外部儲存（StorageClass 對接）
 

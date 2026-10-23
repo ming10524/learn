@@ -125,6 +125,20 @@ const BLUEPRINT = {
       cmd: 'kubectl get pvc -n web',
     },
     {
+      id: 'lr', abbr: 'lr', label: 'LimitRange', x: 530, y: 700, group: 'ns-web', color: 'grey',
+      unlockLevel: 'limitrange',
+      blurb: '幫沒寫 requests/limits 的容器補預設值，也能限制單一容器的上下限。',
+      yaml: 'apiVersion: v1\nkind: LimitRange\nmetadata:\n  name: defaults\nspec:\n  limits:\n  - type: Container\n    defaultRequest:\n      cpu: 100m\n      memory: 128Mi\n    default:\n      cpu: 500m\n      memory: 256Mi',
+      cmd: 'kubectl describe limitrange -n web',
+    },
+    {
+      id: 'quota', abbr: 'quota', label: 'ResourceQuota', x: 530, y: 800, group: 'ns-web', color: 'grey',
+      unlockLevel: 'limitrange',
+      blurb: '整個 Namespace 的資源總額度：requests、limits 與物件數量的上限。',
+      yaml: 'apiVersion: v1\nkind: ResourceQuota\nmetadata:\n  name: web-quota\nspec:\n  hard:\n    requests.cpu: "4"\n    requests.memory: 8Gi\n    limits.cpu: "8"\n    limits.memory: 16Gi\n    pods: "20"',
+      cmd: 'kubectl describe resourcequota -n web',
+    },
+    {
       id: 'role', abbr: 'role', label: 'Role', x: 270, y: 920, group: 'ns-web', color: 'grey',
       unlockLevel: 'rbac',
       blurb: '一張權限清單：可以對哪些資源做哪些動作。',
