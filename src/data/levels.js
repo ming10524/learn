@@ -114,7 +114,7 @@ const LEVELS = [
     title: 'Service：搭一座橋',
     color: 'yellow',
     partName: '導航儀',
-    blueprintFocus: ['svc', 'pod'],
+    blueprintFocus: ['svc', 'pod', 'rs'],
     story: [
       '導航儀在河的對岸。黃皮克敏手牽手搭起一座橋，把訊號一路帶到紅皮克敏那裡。',
       '這座橋就是 Service：Pod 換了一批，橋還在，流量照樣送得到。',
@@ -141,11 +141,12 @@ const LEVELS = [
       },
       {
         type: 'connect',
-        prompt: '畫出關係：Service 把流量送到誰？誰負責管理 Pod？',
-        nodes: ['svc', 'pod', 'deploy'],
+        prompt: '把流量與管理鏈接起來：Service 指向 Pod，Deployment 透過 ReplicaSet 管理 Pod。',
+        nodes: ['svc', 'pod', 'deploy', 'rs'],
         edges: [
           { from: 'svc', to: 'pod', kind: 'ref' },
-          { from: 'deploy', to: 'pod', kind: 'own' },
+          { from: 'deploy', to: 'rs', kind: 'own' },
+          { from: 'rs', to: 'pod', kind: 'own' },
         ],
         rules: [
           { kind: 'equal', a: 'svc.selector.app', b: 'pod.labels.app', message: 'Service 的 selector 要和 Pod 的 labels 一致。' },

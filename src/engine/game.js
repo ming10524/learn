@@ -104,6 +104,24 @@
     return '<pre>' + esc(task.output) + '</pre><div class="options">' + opts + '</div>';
   }
 
+  // 玩家畫的連線：中心點取自 BLUEPRINT，端點縮到六角形邊緣；提交失敗時多的線標紅、少的線淡虛線提示
+  function userEdges(ts) {
+    const fb = ts.feedback || {};
+    const k = (e) => e.from + '>' + e.to;
+    const extra = new Set((fb.extra || []).map(k));
+    const line = (e, cls, marker) => {
+      const a = NODE_BY_ID.get(e.from), b = NODE_BY_ID.get(e.to);
+      if (!a || !b) return '';
+      const dx = b.x - a.x, dy = b.y - a.y, t = (BP_HEX_R + 2) / (Math.hypot(dx, dy) || 1);
+      return '<line class="' + cls + '" x1="' + (a.x + dx * t).toFixed(1) + '" y1="' + (a.y + dy * t).toFixed(1) +
+        '" x2="' + (b.x - dx * t).toFixed(1) + '" y2="' + (b.y - dy * t).toFixed(1) + '"' + (marker ? ' marker-end="url(#user-arrow-' + marker + ')"' : '') + '/>';
+    };
+    const marker = (id) => '<marker id="user-arrow-' + id + '" class="user-arrow-' + id + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker>';
+    return '<defs>' + marker('ok') + marker('wrong') + '</defs><g class="user-edges" style="pointer-events:none">' +
+      (fb.missing || []).map((e) => line(e, 'edge user missing', '')).join('') +
+      ts.edges.map((e) => extra.has(k(e)) ? line(e, 'edge user wrong', 'wrong') : line(e, 'edge user', 'ok')).join('') + '</g>';
+  }
+
   function renderConnect(task, ts) {
     const unlocked = unlockedSet();
     task.nodes.forEach((id) => NODE_BY_ID.has(id) && unlocked.add(NODE_BY_ID.get(id).unlockLevel));
@@ -112,7 +130,8 @@
     const xs = pts.map((n) => n.x), ys = pts.map((n) => n.y), pad = 70;
     const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad;
     const vb = x0 + ' ' + y0 + ' ' + (Math.max(...xs) + pad - x0) + ' ' + (Math.max(...ys) + pad - y0);
-    const svg = renderBlueprint(BLUEPRINT, { unlocked, focus: task.nodes }).replace(/viewBox="[^"]*"/, 'viewBox="' + vb + '"');
+    const svg = renderBlueprint(BLUEPRINT, { unlocked, focus: task.nodes }).replace(/viewBox="[^"]*"/, 'viewBox="' + vb + '"')
+      .replace('<g class="node', userEdges(ts) + '<g class="node'); // 玩家連線畫在節點下方
     const label = (id) => esc((NODE_BY_ID.get(id) || { label: id }).label);
     const edges = ts.edges.map((e) => '<li>' + label(e.from) + ' → ' + label(e.to) + '</li>').join('');
     return '<div class="connect-bp" data-from="' + esc(ts.from || '') + '">' + svg + '</div>' +
@@ -122,6 +141,7 @@
 
   function renderFeedback(task, fb) {
     if (!fb || fb.ok) return '';
+    if (fb.incomplete) return '<div class="feedback"><div><p>還沒作答完</p></div></div>';
     const lines = [];
     const label = (id) => (NODE_BY_ID.get(id) || { label: id }).label;
     if (task.type === 'fill') lines.push('紅色的空格不對，再想想。');
@@ -194,7 +214,7 @@
     const cbp = app.querySelector('.connect-bp');
     if (cbp) {
       const task = level.tasks[state.taskIndex];
-      cbp.querySelectorAll('.edge').forEach((l) => l.remove()); // 不洩漏正解：連線題隱藏既有連線
+      cbp.querySelectorAll('.edge:not(.user)').forEach((l) => l.remove()); // 不洩漏正解：連線題隱藏既有連線
       cbp.querySelectorAll('[data-node]').forEach((g) => {
         const id = g.getAttribute('data-node');
         if (!task.nodes.includes(id)) { g.style.pointerEvents = 'none'; g.classList.add('dim'); }

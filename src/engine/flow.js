@@ -53,7 +53,7 @@ function reduce(state, action, ctx) {
     case 'PICK_NODE': {
       if (!task || task.type !== 'connect') return state;
       if (ts.from === null) return withTs({ from: action.id, feedback: null });
-      if (action.id === ts.from) return state;
+      if (action.id === ts.from) return withTs({ from: null, feedback: null }); // 再點一次起點＝取消
       const dup = ts.edges.some((e) => e.from === ts.from && e.to === action.id);
       const edges = dup ? ts.edges : ts.edges.concat({ from: ts.from, to: action.id });
       return withTs({ from: null, edges, feedback: null });
@@ -63,10 +63,16 @@ function reduce(state, action, ctx) {
       return withTs({ edges: [], from: null, feedback: null });
     case 'SUBMIT': {
       if (!task) return state;
+      // 尚未作答完：不算錯、不揭露解說
+      const incomplete = task.type === 'fill' ? ts.filled.some((f) => f === null)
+        : task.type === 'order' ? ts.sequence.length < task.items.length
+        : task.type === 'diagnose' ? ts.choice === null
+        : task.type === 'connect' ? ts.edges.length === 0 : false;
+      if (incomplete) return withTs({ feedback: { ok: false, incomplete: true } });
       let result;
       if (task.type === 'fill') result = check.checkFill(task, ts.filled);
-      else if (task.type === 'order') result = ts.sequence.length < task.answer.length ? { ok: false, wrong: [] } : check.checkOrder(task, ts.sequence);
-      else if (task.type === 'diagnose') result = ts.choice === null ? { ok: false, explain: task.explain } : check.checkDiagnose(task, ts.choice);
+      else if (task.type === 'order') result = check.checkOrder(task, ts.sequence);
+      else if (task.type === 'diagnose') result = check.checkDiagnose(task, ts.choice);
       else result = check.checkConnect(task, ts.edges, task.ctx || {});
       if (!result.ok) return { ...state, wrong: state.wrong + 1, taskState: { ...ts, feedback: { ok: false, ...result } } };
       const next = state.taskIndex + 1;

@@ -22,10 +22,8 @@ body {
   max-width: 100%;
   margin: 0 auto;
   min-height: 100dvh;
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
+  position: relative;
+  padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
 }
 .btn {
   min-height: 44px;
@@ -39,7 +37,7 @@ body {
   cursor: pointer;
 }
 .btn:active { filter: brightness(0.9); }
-.pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
+.pixel { image-rendering: crisp-edges; image-rendering: pixelated; }
 
 /* ===== 藍圖（blueprint.js 產生的 SVG） ===== */
 :root {
@@ -83,9 +81,14 @@ svg.blueprint marker.arrow-locked path { fill: var(--bp-locked); }
 svg.blueprint .node.focus polygon { stroke: var(--bp-focus); stroke-width: 4; }
 svg.blueprint .edge.focus { stroke: var(--bp-focus); stroke-width: 3.5; }
 svg.blueprint.mini .edge { stroke-width: 3; }
+/* 連線題：玩家畫的線（實線、強調色）；提交後多的線標紅、少的線淡虛線提示 */
+svg.blueprint .edge.user { stroke: var(--bp-focus); stroke-width: 4; stroke-dasharray: none; }
+svg.blueprint .edge.user.wrong { stroke: #ff5a4f; }
+svg.blueprint .edge.user.missing { stroke: var(--bp-line); stroke-width: 2; stroke-dasharray: 4 6; opacity: 0.45; }
+svg.blueprint marker.user-arrow-ok path { fill: var(--bp-focus); }
+svg.blueprint marker.user-arrow-wrong path { fill: #ff5a4f; }
 
 /* ===== 遊戲畫面（game.js） ===== */
-#app { position: relative; padding: 12px 16px 96px; }
 h1, h2, h3 { margin: 0; line-height: 1.3; }
 h1 { font-size: 24px; }
 h2 { font-size: 20px; }
