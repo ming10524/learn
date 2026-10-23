@@ -1193,6 +1193,275 @@ const LEVELS = [
     ],
     realWorld: 'kubectl get statefulset,pvc',
   },
+  {
+    id: 'resources',
+    order: 22,
+    area: 4,
+    title: 'requests、limits 與 QoS',
+    color: 'red',
+    partName: '散熱片',
+    blueprintFocus: ['pod'],
+    story: [
+      '一隻紅皮克敏吃太多花蜜，突然倒地不起。旁邊的紅章魚蟲在偷笑。',
+      '歐利馬決定幫每隻皮克敏訂好「至少要吃」和「最多能吃」。',
+    ],
+    teach: [
+      {
+        text: 'requests 是保證量：scheduler 只把 Pod 排到剩餘可分配量夠的 Node。limits 是執行時的上限。',
+        yaml: 'resources:\n  requests:\n    cpu: 250m\n    memory: 256Mi\n  limits:\n    cpu: 500m\n    memory: 512Mi',
+      },
+      {
+        text: 'CPU 超過 limits 會被限流、變慢；記憶體超過 limits 會被終止，狀態顯示 OOMKilled，exit code 137。',
+      },
+      {
+        text: 'QoS：每個容器 CPU、記憶體的 requests 都等於 limits 是 Guaranteed；全沒設是 BestEffort；其餘 Burstable。',
+      },
+      {
+        text: 'Node 資源不足要驅逐 Pod 時，BestEffort 最先被趕走，Guaranteed 最後。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'slider',
+        prompt: 'web 平常用約 300Mi，尖峰會到 450Mi。memory limit 拉到多少，才不會被 OOMKilled 又不浪費？',
+        label: 'limits.memory',
+        min: 0,
+        max: 1024,
+        step: 64,
+        unit: 'Mi',
+        answer: { min: 512, max: 768 },
+        scene: 'bar',
+        explain: 'limit 要蓋過尖峰再留一點餘裕，512Mi 到 768Mi 都合理；低於 450Mi 尖峰一到就被殺。設太高等於沒上限，一隻失控就可能拖垮同一台 Node 上的鄰居。',
+        hint: '先找尖峰值，再往上留一點緩衝，但別多到離譜。',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'web 一直重啟。看輸出，最可能的原因與處理是？',
+        output: '$ kubectl describe pod web-6d8f9\n...\n    State:          Running\n    Last State:     Terminated\n      Reason:       OOMKilled\n      Exit Code:    137\n    Restart Count:  3\n    Limits:\n      memory:  128Mi\n    Requests:\n      memory:  128Mi',
+        options: [
+          '記憶體超過 limits 被終止：調高 memory limit，或修正記憶體洩漏',
+          'CPU 超過 limits：調高 cpu limit',
+          '映像檔拉不下來：檢查 image 名稱',
+          'liveness probe 失敗：調整 probe 參數',
+        ],
+        answer: 0,
+        explain: 'Exit Code 137 是 128 + 9，代表收到 SIGKILL。CPU 超過上限只會變慢，不會被殺。先用 kubectl top 看實際用量，再決定調高 limit 還是修程式。',
+        hint: '看 Reason 與 Exit Code。哪一種資源超量會直接被殺掉？',
+      },
+    ],
+    realWorld: 'kubectl set resources deployment web --requests=memory=256Mi --limits=memory=512Mi',
+  },
+  {
+    id: 'limitrange',
+    order: 23,
+    area: 4,
+    title: 'LimitRange 與 ResourceQuota',
+    color: 'red',
+    partName: '限流閥',
+    blueprintFocus: ['lr', 'quota', 'ns'],
+    story: [
+      '泉水邊的部落定了規矩：每隻皮克敏有預設的飯量，整個部落也有總配額。',
+      '有人忘了報飯量，部落長會自動幫牠補上。',
+    ],
+    teach: [
+      {
+        text: 'LimitRange 管 namespace 裡的每一個容器或 Pod：可以設預設值，也可以設最小值、最大值。',
+      },
+      {
+        text: '容器沒寫 resources 時，defaultRequest 補上 requests，default 補上 limits。只在建立 Pod 時套用。',
+        yaml: 'apiVersion: v1\nkind: LimitRange\nmetadata:\n  name: defaults\nspec:\n  limits:\n  - type: Container\n    defaultRequest:\n      cpu: 100m\n      memory: 128Mi\n    default:\n      cpu: 500m\n      memory: 256Mi',
+      },
+      {
+        text: 'ResourceQuota 管整個 namespace 的總量：requests 加總、limits 加總、Pod 數量，都用 hard 設上限。',
+      },
+      {
+        text: '設了 cpu、memory 配額後，沒寫對應 requests 或 limits 的 Pod 會被拒絕。用 LimitRange 補預設值最省事。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'diagnose',
+        prompt: 'dev namespace 裡，有人沒寫 resources，有人一開就是 20 個 Pod。哪個組合對？',
+        options: [
+          'LimitRange 補預設值，ResourceQuota 限制總量',
+          'LimitRange 限制總量，ResourceQuota 補預設值',
+          '兩者都只能限制 Pod 數量',
+          '加一個 HPA 就能解決',
+        ],
+        answer: 0,
+        explain: 'LimitRange 看單一容器或 Pod，ResourceQuota 看整個 namespace 的加總。兩者都在建立物件時檢查，已經在跑的 Pod 不受新規則影響。',
+        hint: '一個管「每一隻」，一個管「全部加起來」。',
+      },
+      {
+        type: 'fill',
+        prompt: '補上空格：容器沒寫 resources 時，自動補上 requests 與 limits。',
+        yaml: 'apiVersion: v1\nkind: LimitRange\nmetadata:\n  name: defaults\nspec:\n  limits:\n  - type: Container\n    ___1___:\n      cpu: 100m\n      memory: 128Mi\n    ___2___:\n      cpu: 500m\n      memory: 256Mi',
+        chips: ['defaultRequest', 'default', 'hard', 'max', 'requests', 'limits'],
+        answer: ['defaultRequest', 'default'],
+        explain: 'defaultRequest 補 requests，default 補 limits。容器只寫 limits 沒寫 requests 時，requests 直接等於 limits。hard 是 ResourceQuota 的欄位。',
+        hint: '數字小的那組是排程用的保證量，數字大的是上限。',
+      },
+    ],
+    realWorld: 'kubectl describe limitrange,resourcequota -n dev',
+  },
+  {
+    id: 'metrics',
+    order: 24,
+    area: 4,
+    title: 'Metrics Server 與 kubectl top',
+    color: 'red',
+    partName: '儀表板',
+    blueprintFocus: ['metrics'],
+    story: [
+      '歐利馬想知道每隻皮克敏有多累，但遙控器上的體力表一片空白。',
+      '原來要先在叢集裡裝一台測量儀。',
+    ],
+    teach: [
+      {
+        text: 'kubectl top pod 顯示 Pod 目前的 CPU 與記憶體用量。資料來自 metrics-server，叢集不一定預設安裝。',
+        yaml: '$ kubectl top pod\nNAME        CPU(cores)   MEMORY(bytes)\nweb-6d8f9   12m          85Mi',
+      },
+      {
+        text: 'metrics-server 定期向各 Node 的 kubelet 收集用量，再透過 Metrics API 提供給 kubectl top 與 HPA。',
+      },
+      {
+        text: 'metrics-server 只保留最新的數值，不存歷史。要看趨勢圖或設告警，請用 Prometheus 這類監控系統。',
+      },
+      {
+        text: 'CPU 單位 m 是千分之一核：250m 等於 0.25 核。記憶體用 Mi、Gi。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'diagnose',
+        prompt: '歐利馬想看皮克敏的用量，卻得到這個錯誤。原因是？',
+        output: '$ kubectl top pod\nerror: Metrics API not available',
+        options: [
+          '叢集沒有裝 metrics-server，或它還沒準備好',
+          'Pod 沒有設 resources',
+          'kubectl 版本太新',
+          'namespace 打錯了',
+        ],
+        answer: 0,
+        explain: '用 kubectl get apiservice v1beta1.metrics.k8s.io 確認 Available，再看 metrics-server 的 log。kind 叢集常要加 --kubelet-insecure-tls。',
+        hint: 'kubectl top 的數字不是 kubectl 自己算的。它從哪裡拿？',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'HPA 要依 CPU 使用率擴縮。少了哪個元件，HPA 就拿不到指標？',
+        options: ['metrics-server', 'kube-proxy', 'CoreDNS', 'etcd'],
+        answer: 0,
+        explain: 'HPA 控制器透過 Metrics API 讀 Pod 用量。使用率是「實際用量 ÷ requests」，所以 Pod 也要設 CPU requests，否則算不出百分比。',
+        hint: '回想 kubectl top 的資料來源。',
+      },
+    ],
+    realWorld: 'kubectl top pod --sort-by=memory',
+  },
+  {
+    id: 'hpa',
+    order: 25,
+    area: 4,
+    title: 'HPA：忙就多生幾隻',
+    color: 'red',
+    partName: '增壓器',
+    blueprintFocus: ['hpa', 'deploy'],
+    story: [
+      '午後花蜜大豐收，搬運的皮克敏忙不過來。',
+      '歐利馬設下規則：太忙就自動多生幾隻，閒下來再收回洋蔥。',
+    ],
+    teach: [
+      {
+        text: 'HPA（HorizontalPodAutoscaler）依指標自動調整 Deployment 的 replicas，API 用 autoscaling/v2。',
+      },
+      {
+        text: 'scaleTargetRef 指向要擴縮的 Deployment；minReplicas、maxReplicas 是下界與上界。',
+        yaml: 'apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: web\nspec:\n  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: web}\n  minReplicas: 2\n  maxReplicas: 10\n  metrics:\n  - type: Resource\n    resource:\n      name: cpu\n      target: {type: Utilization, averageUtilization: 50}',
+      },
+      {
+        text: 'averageUtilization 是所有 Pod 平均使用率的目標，以 requests 為基準：requests 250m、用 125m 就是 50%。',
+      },
+      {
+        text: '期望副本數 = ceil(目前副本數 × 目前值 ÷ 目標值)。縮減預設有 5 分鐘穩定期，避免來回抖動。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'slider',
+        prompt: '希望每個 Pod 的平均 CPU 使用率維持在一半左右。averageUtilization 拉到多少？',
+        label: 'averageUtilization',
+        min: 0,
+        max: 100,
+        step: 10,
+        unit: '%',
+        answer: 50,
+        scene: 'bar',
+        explain: '目前 4 個 Pod、平均 80%，目標 50%：ceil(4 × 80 ÷ 50) = 7 個。目標設太低會太早擴容、浪費資源；設太高會來不及應付尖峰。',
+        hint: '「一半」換成百分比是多少？',
+      },
+      {
+        type: 'fill',
+        prompt: '補上空格：HPA 指向 web Deployment，最少 2 個、最多 10 個。',
+        yaml: 'apiVersion: ___1___\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: web\nspec:\n  ___2___:\n    apiVersion: apps/v1\n    kind: Deployment\n    name: web\n  minReplicas: 2\n  ___3___: 10\n  metrics:\n  - type: Resource\n    resource: {name: cpu, target: {type: Utilization, averageUtilization: 50}}',
+        chips: ['autoscaling/v2', 'autoscaling/v1', 'apps/v1', 'scaleTargetRef', 'targetRef', 'maxReplicas', 'replicas'],
+        answer: ['autoscaling/v2', 'scaleTargetRef', 'maxReplicas'],
+        explain: 'autoscaling/v1 只支援 CPU，v2 才有 metrics 陣列，能組合記憶體與自訂指標。HPA 接手後，Deployment 的 replicas 由它決定，手動改會被蓋掉。',
+        hint: '要寫 metrics 陣列，得選較新的 API 版本。',
+      },
+    ],
+    realWorld: 'kubectl get hpa web --watch',
+  },
+  {
+    id: 'vpa',
+    order: 26,
+    area: 4,
+    title: 'VPA 與 in-place resize',
+    color: 'red',
+    partName: '調壓閥',
+    blueprintFocus: ['pod'],
+    story: [
+      '有些皮克敏的背包總是太大或太小。歐利馬不想多生，只想幫每隻換合身的背包。',
+      '這次調的是每一隻的飯量，不是隻數。',
+    ],
+    teach: [
+      {
+        text: 'VerticalPodAutoscaler（VPA）依歷史用量建議或調整 requests。HPA 增減 Pod 數量，VPA 調整每個 Pod 的大小。',
+      },
+      {
+        text: 'VPA 不是內建資源，要另外安裝 Kubernetes autoscaler 專案的元件。updateMode 決定它做到哪一步。',
+        yaml: 'apiVersion: autoscaling.k8s.io/v1\nkind: VerticalPodAutoscaler\nmetadata:\n  name: web\nspec:\n  targetRef:\n    apiVersion: apps/v1\n    kind: Deployment\n    name: web\n  updatePolicy:\n    updateMode: "Off"',
+      },
+      {
+        text: 'Off 只給建議；Initial 只在 Pod 建立時套用；Recreate 會驅逐 Pod，用新值重建。舊名稱 Auto 目前行為和 Recreate 相同。',
+      },
+      {
+        text: 'Kubernetes 1.33 起，in-place Pod resize 進入 beta：透過 resize 子資源改 CPU、記憶體，不必重建 Pod。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'diagnose',
+        prompt: '想先看 VPA 建議多少，完全不動正在跑的 Pod。updateMode 選哪個？',
+        options: ['Off', 'Initial', 'Recreate', 'Auto'],
+        answer: 0,
+        explain: 'Off 只把建議寫進 VPA 的 status，用 kubectl describe vpa 查看。很多團隊先跑一陣子 Off，確認建議合理，再改成 Initial 或 Recreate。',
+        hint: '要的是「只看，不動手」。',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'web 已經用 HPA 依 CPU 使用率擴縮。再讓 VPA 以 Recreate 自動調 CPU requests，會怎樣？',
+        options: [
+          '互相干擾：VPA 改了 requests，使用率跟著變，HPA 隨之亂擴縮',
+          '完全沒問題，兩者會自動協調',
+          'HPA 會被自動停用',
+          'VPA 只調 limits，不影響 HPA',
+        ],
+        answer: 0,
+        explain: 'HPA 的使用率以 requests 為分母，VPA 一改 requests，百分比就跳動。常見做法：HPA 改用自訂指標，或 VPA 只開 Off 當參考。',
+        hint: '回想 HPA 的使用率是除以什麼算出來的。',
+      },
+    ],
+    realWorld: 'kubectl describe vpa web',
+  },
 ];
 
 if (typeof module !== 'undefined') module.exports = { LEVELS };
