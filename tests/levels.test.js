@@ -7,11 +7,13 @@ test('every level valid', () => {
   for (const l of LEVELS) assert.deepEqual(validateLevel(l), [], l.id);
 });
 
-test('ids unique and order sequential', () => {
+test('ids unique and orders unique positive integers', () => {
+  // M0 只實作部分關卡（例如 5、6、9），order 依 spec 編號，不要求從 1 連續。
   const ids = LEVELS.map((l) => l.id);
   assert.equal(new Set(ids).size, ids.length);
-  const orders = LEVELS.map((l) => l.order).sort((a, b) => a - b);
-  orders.forEach((o, i) => assert.equal(o, i + 1));
+  const orders = LEVELS.map((l) => l.order);
+  assert.equal(new Set(orders).size, orders.length);
+  orders.forEach((o) => assert.ok(Number.isInteger(o) && o >= 1, String(o)));
 });
 
 test('validateLevel catches fill answer not in chips', () => {
