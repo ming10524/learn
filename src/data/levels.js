@@ -336,6 +336,124 @@ const LEVELS = [
     realWorld: 'kubectl logs <pod> --previous',
   },
   {
+    id: 'probes',
+    order: 7,
+    area: 2,
+    title: 'Probe：拍拍肩膀',
+    color: 'red',
+    partName: '燃料箱',
+    blueprintFocus: ['pod'],
+    story: [
+      '紅皮克敏扛著燃料箱，走到一半突然愣住。牠還活著嗎？還是只是累了？',
+      '歐利馬決定每隔幾秒拍拍牠：還好嗎？能接工作嗎？這就是 Probe。',
+    ],
+    teach: [
+      {
+        text: 'kubelet 用 Probe 定期檢查容器。livenessProbe 連續失敗，kubelet 就重啟容器。',
+        yaml: 'livenessProbe:\n  httpGet:\n    path: /healthz\n    port: 8080\n  periodSeconds: 10\n  failureThreshold: 3',
+      },
+      {
+        text: 'readinessProbe 失敗不會重啟容器。Pod 會變成未就緒，Service 暫時不送流量給它。',
+      },
+      {
+        text: 'startupProbe 給啟動慢的程式時間。它成功之前，kubelet 不執行 liveness 與 readiness。',
+      },
+      {
+        text: '檢查方式有四種：httpGet、tcpSocket、exec、grpc。httpGet 回 200～399 算成功。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '程式卡死時要自動重啟。程式在 8080 的 /healthz 回報健康，補上空格。',
+        yaml: 'containers:\n- name: web\n  image: registry.example.com/web:1.0\n  ___1___:\n    httpGet:\n      ___2___: /healthz\n      port: ___3___\n    periodSeconds: 10\n    failureThreshold: 3',
+        chips: ['livenessProbe', 'readinessProbe', 'path', 'url', '8080', '80'],
+        answer: ['livenessProbe', 'path', '8080'],
+        explain: '連續失敗 failureThreshold 次，kubelet 才重啟容器，這裡約 30 秒。要「重啟」用 liveness；readiness 只管流量。port 填容器實際聽的 port。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '皮克敏沒倒下，Service 卻一直連不到牠。原因是什麼？',
+        output: '$ kubectl get pods -l app=web\nNAME                   READY   STATUS    RESTARTS   AGE\nweb-7d4b9c8f6d-x2k9p   0/1     Running   0          3m\n\n$ kubectl describe pod web-7d4b9c8f6d-x2k9p\n...\nEvents:\n  Type     Reason     Age                From     Message\n  ----     ------     ----               ----     -------\n  Warning  Unhealthy  5s (x18 over 3m)   kubelet  Readiness probe failed: HTTP probe failed with statuscode: 503',
+        options: ['readinessProbe 失敗，Pod 未就緒，Service 不送流量', 'livenessProbe 失敗，容器一直重啟', 'image 拉不到', 'Pod 排不到節點'],
+        answer: 0,
+        explain: 'STATUS 是 Running、RESTARTS 是 0，但 READY 是 0/1。未就緒的 Pod 不會被當成可用的端點，Service 不送流量；readiness 失敗也不會重啟容器。',
+        hint: '比對 READY 與 RESTARTS 兩欄，再看 Events 是哪一種 Probe 失敗。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '程式啟動要 2 分鐘，livenessProbe 總在啟動途中把它重啟。最好的做法是？',
+        options: ['加一個 startupProbe', '拿掉 readinessProbe', '把 replicas 調高', '把 httpGet 改成 tcpSocket'],
+        answer: 0,
+        explain: 'startupProbe 成功前，liveness 與 readiness 都不執行。讓 failureThreshold × periodSeconds 涵蓋最長啟動時間，例如 30 × 10 秒＝5 分鐘。',
+        hint: '問題只發生在「剛啟動」那段時間。哪一種 Probe 專門處理這段？',
+      },
+    ],
+    realWorld: "kubectl get pod <name> -o jsonpath='{.status.conditions}'",
+  },
+  {
+    id: 'deployment',
+    order: 8,
+    area: 2,
+    title: 'Deployment：洋蔥與皮克敏',
+    color: 'red',
+    partName: '推進器',
+    blueprintFocus: ['deploy', 'rs', 'pod'],
+    story: [
+      '歐利馬找到紅色洋蔥！只要告訴洋蔥要幾隻，牠就會一直維持這個數量。',
+      '洋蔥就是 Deployment。章魚蟲吃掉一隻，洋蔥馬上補一隻回來。',
+    ],
+    teach: [
+      {
+        text: 'Deployment 宣告「要幾個一樣的 Pod」。它建立 ReplicaSet，由 ReplicaSet 實際建立 Pod。',
+        yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n      containers: [{name: web, image: nginx:1.27}]',
+      },
+      {
+        text: 'selector.matchLabels 必須選得到 template.metadata.labels，否則 API Server 直接拒絕。',
+      },
+      {
+        text: 'ReplicaSet 一直比對「想要幾個」和「實際幾個」：少了就補，多了就刪。這叫調和（reconcile）。',
+      },
+      {
+        text: 'Pod 名稱像 web-7d4b9c8f6d-x2k9p，中間是 pod-template-hash。改 template 會產生新的 ReplicaSet。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'slider',
+        prompt: '推進器要 3 隻紅皮克敏一起扛。把 replicas 拉到對的數字。',
+        label: 'replicas',
+        min: 0,
+        max: 10,
+        step: 1,
+        answer: 3,
+        scene: 'onion',
+        explain: 'replicas 是期望數量，ReplicaSet 持續讓實際 Pod 數等於它。也可以用 kubectl scale deployment web --replicas=3 調整，但下次 apply YAML 會再蓋回去。',
+      },
+      {
+        type: 'connect',
+        prompt: '把管理鏈接起來：誰擁有誰？',
+        nodes: ['deploy', 'rs', 'pod'],
+        edges: [
+          { from: 'deploy', to: 'rs', kind: 'own' },
+          { from: 'rs', to: 'pod', kind: 'own' },
+        ],
+        explain: 'Deployment 擁有 ReplicaSet，ReplicaSet 擁有 Pod，這層關係記在 metadata.ownerReferences。刪掉 Deployment，底下的 ReplicaSet 與 Pod 會一起被回收。',
+        hint: '誰下命令、誰真的生出皮克敏？順著管理的方向連。',
+      },
+      {
+        type: 'fill',
+        prompt: '補上空格，讓洋蔥認得自己生出來的皮克敏。',
+        yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 3\n  selector:\n    ___1___:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: ___2___\n    spec:\n      containers: [{name: web, image: nginx:1.27}]',
+        chips: ['matchLabels', 'labels', 'selector', 'web', 'nginx'],
+        answer: ['matchLabels', 'web'],
+        explain: 'apps/v1 的 Deployment 必須寫 selector，而且要選得到 template 的 labels。selector 建立後不能修改，一開始就要想好。',
+        hint: 'selector 底下用來「比對 label」的欄位叫什麼？labels 要和它對上。',
+      },
+    ],
+    realWorld: 'kubectl get deploy,rs,pods -l app=web',
+  },
+  {
     id: 'service',
     order: 9,
     area: 2,
@@ -394,6 +512,173 @@ const LEVELS = [
       },
     ],
     realWorld: 'kubectl get svc -o wide',
+  },
+  {
+    id: 'gateway',
+    order: 10,
+    area: 2,
+    title: 'Gateway API：森林的大門',
+    color: 'yellow',
+    partName: '訊號接收器',
+    blueprintFocus: ['internet', 'gw', 'route', 'svc'],
+    story: [
+      '森林外傳來求救訊號，卻找不到入口。黃皮克敏在森林邊緣蓋起一座大門。',
+      '大門負責接訊號，門口的路標決定訊號要走哪一座橋（Service）。',
+    ],
+    teach: [
+      {
+        text: 'Gateway API 把對外入口拆成三層：GatewayClass 由平台提供，Gateway 開 listener，HTTPRoute 寫路由規則。',
+      },
+      {
+        text: 'Gateway 宣告要聽哪個 port 與協定，gatewayClassName 指定由哪個實作來處理。',
+        yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: Gateway\nmetadata:\n  name: web-gw\nspec:\n  gatewayClassName: example\n  listeners:\n  - name: http\n    protocol: HTTP\n    port: 80',
+      },
+      {
+        text: 'HTTPRoute 用 parentRefs 掛到 Gateway，用 backendRefs 把流量送到 Service。',
+        yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: web\nspec:\n  parentRefs:\n  - name: web-gw\n  rules:\n  - matches:\n    - path: {type: PathPrefix, value: /}\n    backendRefs:\n    - name: web\n      port: 80',
+      },
+      {
+        text: 'Ingress 是舊做法，API 已凍結、不再加新功能。新的專案改用 Gateway API。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'connect',
+        prompt: '把求救訊號從森林外一路接到 Service。',
+        nodes: ['internet', 'gw', 'route', 'svc'],
+        edges: [
+          { from: 'internet', to: 'gw', kind: 'ref' },
+          { from: 'gw', to: 'route', kind: 'ref' },
+          { from: 'route', to: 'svc', kind: 'ref' },
+        ],
+        explain: '流量從外部進 Gateway，依 HTTPRoute 規則轉到 Service。三段都是參照，沒有擁有關係：刪掉 HTTPRoute，Service 還在，只是流量進不來。',
+        hint: '想像一個訊號從森林外走進來，依序會經過哪些關卡？',
+      },
+      {
+        type: 'fill',
+        prompt: '把路標掛到大門 web-gw，再指向 Service web。',
+        yaml: '# Gateway: web-gw\n# Service: web (port: 80, targetPort: 8080)\napiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: web\nspec:\n  ___1___:\n  - name: web-gw\n  rules:\n  - backendRefs:\n    - name: ___2___\n      port: ___3___',
+        chips: ['parentRefs', 'backendRefs', 'web', 'web-gw', '80', '8080'],
+        answer: ['parentRefs', 'web', '80'],
+        explain: 'parentRefs 指這條路由掛在哪個 Gateway；backendRefs 的 port 填 Service 的 port，不是容器的 targetPort。Service 再把流量轉到 Pod 的 8080。',
+        hint: '一個欄位往上指大門，一個欄位往下指後端。後端是 Service，port 用誰的？',
+      },
+    ],
+    realWorld: 'kubectl get gateway,httproute',
+  },
+  {
+    id: 'namespace',
+    order: 11,
+    area: 2,
+    title: 'Namespace 與 Label',
+    color: 'yellow',
+    partName: '儲物艙',
+    blueprintFocus: ['ns'],
+    story: [
+      '森林裡的皮克敏越來越多，全擠在一起，歐利馬分不清誰在做什麼。',
+      '他把森林劃成幾個營地（Namespace），再幫每隻皮克敏掛上名牌（Label）。',
+    ],
+    teach: [
+      {
+        text: 'Namespace 把叢集切成幾個區塊。同一個 Namespace 內名稱不能重複，不同 Namespace 可以同名。',
+        yaml: 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: web',
+      },
+      {
+        text: 'Pod、Service、Deployment 屬於 Namespace；Node、PersistentVolume、StorageClass 是叢集層級。',
+      },
+      {
+        text: 'kubectl 預設看 context 設定的 Namespace，沒設就是 default。用 -n web 指定，用 -A 看全部。',
+      },
+      {
+        text: 'Label 是 key=value 的名牌。-l app=web,tier=api 用逗號串條件，每個條件都要符合。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'match',
+        prompt: '這些資源屬於 Namespace，還是叢集層級？',
+        items: ['Pod', 'Service', 'Node', 'PersistentVolume', 'ConfigMap', 'StorageClass'],
+        buckets: ['屬於 Namespace', '叢集層級'],
+        answer: [0, 0, 1, 1, 0, 1],
+        explain: 'kubectl api-resources --namespaced=false 列出所有叢集層級資源。PersistentVolume 是叢集層級，但綁定它的 PersistentVolumeClaim 屬於 Namespace。',
+        hint: '想想看：這個東西是某個團隊自己的，還是整個叢集共用的？',
+      },
+      {
+        type: 'fill',
+        prompt: '只列出 web Namespace 裡，同時掛著 app=web 與 tier=api 的 Pod。',
+        yaml: '$ kubectl get pods ___1___ web ___2___ app=web,tier=api',
+        chips: ['-n', '-l', '-A', '-o', '-L'],
+        answer: ['-n', '-l'],
+        explain: '-n 指定 Namespace，-l 用 label selector 過濾，逗號代表兩個條件都要符合。-L 只是把 label 顯示成欄位，不會過濾。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '同事說 Pod 已經建好，你卻什麼都看不到。最可能的原因是？',
+        output: '$ kubectl get pods\nNo resources found in default namespace.',
+        options: ['Pod 建在別的 Namespace', 'Pod 已經被刪掉', 'kubectl 版本太舊', '節點離線'],
+        answer: 0,
+        explain: '沒加 -n 時，kubectl 只看目前 context 的 Namespace。先用 kubectl get pods -A 全部找一次，再用 -n 指定，或用 kubectl config set-context 切換預設值。',
+        hint: '輸出最後幾個字說明 kubectl 剛剛找的是哪裡。',
+      },
+    ],
+    realWorld: 'kubectl get pods -n web -l app=web,tier=api',
+  },
+  {
+    id: 'sidecar',
+    order: 12,
+    area: 2,
+    title: 'initContainers 與 sidecar',
+    color: 'red',
+    partName: '輔助引擎',
+    blueprintFocus: ['pod'],
+    story: [
+      '輔助引擎卡在倒下的樹後面。歐利馬先派一隻皮克敏開路，再派一隻一路陪著。',
+      '開路的是 init container，一路陪伴的是 sidecar。主力皮克敏最後才出發。',
+    ],
+    teach: [
+      {
+        text: 'initContainers 依序執行，每個都要成功結束，主要容器才啟動。常用來等資料庫或準備設定檔。',
+      },
+      {
+        text: '1.33 起 native sidecar 正式 GA：initContainers 裡加 restartPolicy: Always，它就會一直跑。',
+        yaml: "spec:\n  initContainers:\n  - name: wait-db\n    image: busybox:1.36\n    command: ['sh', '-c', 'until nc -z db 5432; do sleep 2; done']\n  - name: log-agent\n    image: fluent/fluent-bit:3.2\n    restartPolicy: Always\n  containers:\n  - name: web\n    image: nginx:1.27",
+      },
+      {
+        text: 'initContainers 照清單順序處理：一般 init 要跑完，sidecar 啟動後就換下一個。最後才啟動主要容器。',
+      },
+      {
+        text: 'Pod 結束時，sidecar 在主要容器之後才停止。Job 的主程式跑完，sidecar 不會擋住 Job 完成。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '讓 log-agent 成為 native sidecar，整段時間陪著 web。',
+        yaml: 'spec:\n  ___1___:\n  - name: log-agent\n    image: fluent/fluent-bit:3.2\n    restartPolicy: ___2___\n  containers:\n  - name: web\n    image: nginx:1.27',
+        chips: ['initContainers', 'containers', 'sidecarContainers', 'Always', 'OnFailure'],
+        answer: ['initContainers', 'Always'],
+        explain: '容器層級的 restartPolicy: Always 寫在 initContainers 裡，就是 native sidecar。它比主要容器早啟動、晚停止。Kubernetes 沒有 sidecarContainers 欄位。',
+        hint: 'sidecar 要比主要容器早啟動。哪個清單裡的容器會先處理？',
+      },
+      {
+        type: 'order',
+        prompt: 'initContainers 依序是 wait-db、log-agent（sidecar）。排出啟動順序。',
+        items: ['web（主要容器）啟動', 'wait-db 成功結束', 'log-agent 啟動並持續執行', 'Pod 被排到節點'],
+        answer: [3, 1, 2, 0],
+        explain: 'Pod 先排到節點。wait-db 是一般 init，要成功結束；log-agent 是 sidecar，啟動後就換下一步。initContainers 都處理完，web 才啟動。',
+        hint: '先想 Pod 在哪裡跑，再照 initContainers 清單的順序走。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '舊做法把 log-agent 放在 containers。Job 主程式跑完了，Pod 卻一直不結束。為什麼？',
+        output: '$ kubectl get pods -l job-name=report\nNAME           READY   STATUS     RESTARTS   AGE\nreport-8kx2m   1/2     NotReady   0          30m',
+        options: ['log-agent 還在跑，Pod 不會結束', '主程式失敗，要看 logs', 'Job 的 backoffLimit 太小', '節點資源不足'],
+        answer: 0,
+        explain: 'containers 裡的容器全部結束，Pod 才會結束；log-agent 一直在跑，Job 就完成不了。改成 native sidecar，主程式結束後 kubelet 會停掉它。',
+        hint: '1/2 代表兩個容器只有一個還在。還在跑的是哪一個？',
+      },
+    ],
+    realWorld: 'kubectl logs <pod> -c log-agent',
   },
 ];
 
