@@ -680,6 +680,262 @@ const LEVELS = [
     ],
     realWorld: 'kubectl logs <pod> -c log-agent',
   },
+  {
+    id: 'strategies',
+    order: 13,
+    area: 3,
+    title: '部署策略總覽',
+    color: 'red',
+    partName: '方向舵',
+    blueprintFocus: ['deploy'],
+    story: [
+      '歐利馬走進森之臍。這裡的皮克敏要換一批新裝備，但工作不能停。',
+      '一次全換、一批一批換、兩隊輪班、先派幾隻試水溫：換法有好幾種。',
+    ],
+    teach: [
+      {
+        text: 'Deployment 的 strategy.type 只有兩種值：RollingUpdate（預設）與 Recreate。',
+        yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 4\n  strategy:\n    type: Recreate',
+      },
+      {
+        text: 'Recreate 先刪光舊 Pod 再建新 Pod，中間會停機，但新舊版絕不同時存在。',
+      },
+      {
+        text: 'RollingUpdate 一批一批替換。過程中新舊版同時在線，服務不中斷。',
+      },
+      {
+        text: 'Blue/Green 與 Canary 不是 strategy.type 的值，要用兩組 Deployment 加上切換流量來做。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'match',
+        prompt: '把每個特性放到對的部署策略。',
+        items: [
+          '先停掉全部舊版，再啟動新版',
+          '一批一批換，新舊版短暫同時在線',
+          '兩套完整環境並存，一次切換流量',
+          '先讓一小部分流量走新版，觀察後再放大',
+          'Deployment 不寫 strategy 時的預設值',
+          '需要約兩倍資源，回退只要切回去',
+          '依權重分流，例如 90／10',
+          '會短暫停機，適合新舊版不能並存的程式',
+        ],
+        buckets: ['Recreate', 'RollingUpdate', 'Blue/Green', 'Canary'],
+        answer: [0, 1, 2, 3, 1, 2, 3, 0],
+        explain: 'Recreate 與 RollingUpdate 是 Deployment 內建的；Blue/Green 與 Canary 靠「兩組 Pod + 切流量」組合出來。Argo Rollouts、Flagger 等工具能把後兩者自動化。',
+        hint: '先分「有沒有停機」，再分「流量是一次切，還是按比例慢慢切」。',
+      },
+      {
+        type: 'fill',
+        prompt: '新版會改資料庫結構，新舊版絕對不能同時寫入。選對策略。',
+        yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 4\n  strategy:\n    type: ___1___',
+        chips: ['Recreate', 'RollingUpdate', 'BlueGreen', 'Canary'],
+        answer: ['Recreate'],
+        explain: 'Recreate 保證舊 Pod 全部終止後才建立新 Pod，代價是中間有一段停機。strategy.type 只接受 Recreate 與 RollingUpdate，寫 BlueGreen 會被 API Server 拒絕。',
+        hint: '哪一種換法保證新舊版不會同時在跑？',
+      },
+    ],
+    realWorld: 'kubectl get deploy web -o jsonpath=\'{.spec.strategy.type}\'',
+  },
+  {
+    id: 'rolling-update',
+    order: 14,
+    area: 3,
+    title: 'RollingUpdate 與 rollout',
+    color: 'red',
+    partName: '冷卻系統',
+    blueprintFocus: ['deploy', 'rs'],
+    story: [
+      '冷卻系統要換新零件。洋蔥一次放幾隻新皮克敏、收回幾隻舊的，要先講好。',
+      '換到一半新皮克敏一直跌倒？歐利馬得知道怎麼喊停、怎麼退回去。',
+    ],
+    teach: [
+      {
+        text: 'maxSurge 是更新時最多能多出幾個 Pod；maxUnavailable 是最多能少幾個可用 Pod。預設都是 25%。',
+        yaml: 'spec:\n  replicas: 4\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: 25%\n      maxUnavailable: 25%',
+      },
+      {
+        text: '百分比換算成 Pod 數時，maxSurge 無條件進位，maxUnavailable 無條件捨去。兩者不能同時為 0。',
+      },
+      {
+        text: '改 template 會建立新 ReplicaSet，新的慢慢加、舊的慢慢減。舊 ReplicaSet 保留下來當作回退的版本。',
+      },
+      {
+        text: 'rollout status 看進度，rollout history 看版本，rollout undo 回到上一版。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'slider',
+        prompt: '沒寫 rollingUpdate 時，maxSurge 的預設值是多少？',
+        label: 'maxSurge',
+        min: 0,
+        max: 100,
+        step: 5,
+        unit: '%',
+        answer: 25,
+        scene: 'bar',
+        explain: 'maxSurge 與 maxUnavailable 預設都是 25%。replicas 4 時，更新中最多 5 個 Pod、至少 3 個可用。也可以寫整數，例如 maxSurge: 1。',
+        hint: '想成四等分中的一份。',
+      },
+      {
+        type: 'slider',
+        prompt: 'replicas 是 10，更新過程中至少要維持 8 個可用 Pod。maxUnavailable 設幾個？',
+        label: 'maxUnavailable',
+        min: 0,
+        max: 10,
+        step: 1,
+        answer: 2,
+        scene: 'onion',
+        explain: 'maxUnavailable: 2 等於 20%。設成 0 代表一個都不能少，這時 maxSurge 必須大於 0，否則更新卡住無法前進，API Server 也會拒絕兩者都是 0。',
+        hint: '總數減掉要保留的數量。',
+      },
+      {
+        type: 'order',
+        prompt: '新版映像檔有問題。排出從更新到回退的順序。',
+        items: [
+          'kubectl rollout undo deploy/web',
+          'kubectl set image deploy/web web=nginx:1.28',
+          '新 Pod 卡在 CrashLoopBackOff，進度停住',
+          'kubectl rollout status deploy/web',
+        ],
+        answer: [1, 3, 2, 0],
+        explain: 'Deployment 不會自動回退。超過 progressDeadlineSeconds（預設 600 秒）只會標記 ProgressDeadlineExceeded。要用 rollout undo 退回，或加 --to-revision。',
+        hint: '先改版、再觀察、看到問題、最後處理。',
+      },
+    ],
+    realWorld: 'kubectl rollout history deploy/web',
+  },
+  {
+    id: 'blue-green',
+    order: 15,
+    area: 3,
+    title: 'Blue/Green：兩隊輪班',
+    color: 'yellow',
+    partName: '備用電池',
+    blueprintFocus: ['svc', 'deploy'],
+    story: [
+      '歐利馬養了兩隊皮克敏：藍隊在值班，綠隊在旁邊換好新裝備待命。',
+      '黃皮克敏只要把橋（Service）從藍隊移到綠隊，訊號就一口氣換邊。',
+    ],
+    teach: [
+      {
+        text: 'Blue/Green 用兩組 Deployment：web-blue 跑舊版、web-green 跑新版，Pod 用 version 標籤區分。',
+        yaml: 'kind: Deployment\nmetadata:\n  name: web-green\nspec:\n  selector:\n    matchLabels: {app: web, version: green}\n  template:\n    metadata:\n      labels: {app: web, version: green}',
+      },
+      {
+        text: '兩組 Deployment 的 selector 都要帶 version，不要互相重疊，否則兩個控制器會搶同一批 Pod。',
+      },
+      {
+        text: 'Service 的 selector 寫 version: blue 時流量全到藍隊；改成 green 就一次切到綠隊。',
+      },
+      {
+        text: '出事時把 selector 改回 blue 就能回退，代價是兩套環境同時佔資源。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'connect',
+        prompt: '綠隊已經準備好。連好管理鏈，再把 Service 接到綠隊的 Pod。',
+        nodes: ['svc', 'pod', 'deploy', 'rs'],
+        edges: [
+          { from: 'deploy', to: 'rs', kind: 'own' },
+          { from: 'rs', to: 'pod', kind: 'own' },
+          { from: 'svc', to: 'pod', kind: 'ref' },
+        ],
+        rules: [
+          { kind: 'equal', a: 'svc.selector.version', b: 'pod.labels.version', message: 'Service 的 selector.version 要和綠隊 Pod 的 version 一致。' },
+        ],
+        ctx: { 'svc.selector.version': 'green', 'pod.labels.version': 'green' },
+        explain: 'web-green 擁有自己的 ReplicaSet 與 Pod；Service 只是參照。切換時 Pod 一隻都不用動，只改 Service 的 selector，endpoints 會換成綠隊的 Pod。',
+        hint: '擁有關係不變，切換靠的是哪一條參照線？',
+      },
+      {
+        type: 'fill',
+        prompt: '綠隊測試通過。修改 Service，讓流量全部切到綠隊。',
+        yaml: '# web-blue  Pod labels: app=web, version=blue\n# web-green Pod labels: app=web, version=green\napiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  selector:\n    app: web\n    ___1___: ___2___\n  ports:\n  - port: 80\n    targetPort: 8080',
+        chips: ['version', 'image', 'green', 'blue', 'web-green'],
+        answer: ['version', 'green'],
+        explain: 'selector 用 label 比對，填的是 label 的值 green，不是 Deployment 名稱 web-green。只寫 app: web 會同時選到兩隊，流量變成混著送。',
+        hint: '要比對的是 Pod 身上的名牌，不是洋蔥的名字。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '切到綠隊後錯誤率暴增。最快的回退方式是？',
+        options: [
+          '把 Service selector 的 version 改回 blue',
+          '刪掉 web-green 再重新部署 web-blue',
+          '對 web-green 執行 kubectl rollout undo',
+          '把 web-green 的 replicas 調成 0',
+        ],
+        answer: 0,
+        explain: '藍隊還在跑，改回 selector 幾秒內就切回去。確認穩定前不要刪 web-blue。只把 web-green 縮成 0 會讓 Service 沒有 endpoints，服務直接中斷。',
+        hint: '藍隊還在旁邊待命，哪個動作最少？',
+      },
+    ],
+    realWorld: 'kubectl patch svc web -p \'{"spec":{"selector":{"app":"web","version":"green"}}}\'',
+  },
+  {
+    id: 'canary',
+    order: 16,
+    area: 3,
+    title: 'Canary：先派幾隻試水溫',
+    color: 'yellow',
+    partName: '探測器',
+    blueprintFocus: ['route', 'svc'],
+    story: [
+      '前面的路不知道安不安全。歐利馬先派少數皮克敏走新路，大部分照舊。',
+      '新路沒問題，就一點一點加人；有問題，馬上全部叫回來。',
+    ],
+    teach: [
+      {
+        text: 'Canary 讓新版先接一小部分流量。準備兩個 Service：web-stable 指舊版、web-canary 指新版。',
+      },
+      {
+        text: 'HTTPRoute 的 backendRefs 可以寫 weight。流量依權重比例分配，不寫時預設是 1。',
+        yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: web\nspec:\n  parentRefs:\n  - name: web-gw\n  rules:\n  - backendRefs:\n    - {name: web-stable, port: 80, weight: 90}\n    - {name: web-canary, port: 80, weight: 10}',
+      },
+      {
+        text: '只靠一個 Service 時，比例取決於 Pod 數，例如 9 舊 1 新。用 weight 就和 Pod 數脫鉤。',
+      },
+      {
+        text: '觀察錯誤率與延遲，沒問題再調成 50/50、0/100。weight 設 0 的後端不會收到流量。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'slider',
+        prompt: 'web-stable 的 weight 是 90。要讓新版拿到 10% 流量，web-canary 的 weight 拉到多少？',
+        label: 'weight',
+        min: 0,
+        max: 100,
+        step: 10,
+        answer: 10,
+        scene: 'bar',
+        explain: '分到的比例是自己的 weight 除以所有 weight 的總和：10 ÷ (90 + 10) = 10%。weight 不是百分比，總和不必剛好 100，寫 9 與 1 效果一樣。',
+        hint: '兩個 weight 加起來是多少？新版要占其中幾成？',
+      },
+      {
+        type: 'fill',
+        prompt: '補上空格，把 10% 流量分給新版 web-canary。',
+        yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: web\nspec:\n  parentRefs:\n  - name: web-gw\n  rules:\n  - backendRefs:\n    - name: web-stable\n      port: 80\n      ___1___: 90\n    - name: ___2___\n      port: 80\n      weight: 10',
+        chips: ['weight', 'replicas', 'percent', 'web-canary', 'web-stable', 'web-gw'],
+        answer: ['weight', 'web-canary'],
+        explain: 'backendRefs 的 name 是 Service 名稱，不是 Deployment 或 Gateway。分流發生在 Gateway 實作層，和兩邊各有幾個 Pod 無關。',
+        hint: '分流比例寫在 backendRefs 底下；第二個後端要指向新版的 Service。',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'web-stable 的 weight 是 3，web-canary 是 1。新版大約拿到多少流量？',
+        options: ['25%', '33%', '1%', '75%'],
+        answer: 0,
+        explain: '1 ÷ (3 + 1) = 25%。weight 是相對比例。要停掉 canary，把 weight 設成 0 或移除那筆 backendRef，不用刪掉新版的 Deployment。',
+        hint: '用自己的 weight 除以全部 weight 的總和。',
+      },
+    ],
+    realWorld: 'kubectl describe httproute web',
+  },
 ];
 
 if (typeof module !== 'undefined') module.exports = { LEVELS };
