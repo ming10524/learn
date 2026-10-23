@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>皮克敏 × Kubernetes</title>
+<style>
+:root {
+  --pikmin-red: #e8453c;
+  --pikmin-yellow: #f5c518;
+  --pikmin-blue: #3b82f6;
+  --bg: #1b2a1f;
+  --bg-card: #26392b;
+  --text: #f2f5ef;
+  --text-dim: #aebcaa;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  touch-action: manipulation;
+}
+#app {
+  width: 360px;
+  max-width: 100%;
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+.btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--pikmin-blue);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.btn:active { filter: brightness(0.9); }
+.pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+window.ASSETS = {sprites:{manifest:{},dataUri:""},backgrounds:{}};
+</script>
+<script>
+
+</script>
+</body>
+</html>
