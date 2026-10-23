@@ -1,1 +1,1 @@
-{"name":"k8s-pikmin","private":true,"scripts":{"test":"node --test tests/"}}
+{"name":"k8s-pikmin","private":true,"scripts":{"test":"node --test"}}
