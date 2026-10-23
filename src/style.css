@@ -40,3 +40,45 @@ body {
 }
 .btn:active { filter: brightness(0.9); }
 .pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+/* ===== 藍圖（blueprint.js 產生的 SVG） ===== */
+:root {
+  --bp-line: #cfd8cb;
+  --bp-locked: #5d6a5f;
+  --bp-focus: #ffe680;
+}
+svg.blueprint { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
+svg.blueprint text { font-family: inherit; text-anchor: middle; fill: var(--text); pointer-events: none; }
+svg.blueprint .abbr { font-size: 15px; font-weight: 700; fill: #fff; }
+svg.blueprint .label { font-size: 11px; fill: var(--text-dim); }
+svg.blueprint .group-label { font-size: 13px; text-anchor: start; fill: var(--text-dim); }
+/* 群組框：cluster 虛線、namespace 淺色、Node 實線 */
+svg.blueprint .group rect { fill: none; stroke: var(--bp-line); stroke-width: 2; }
+svg.blueprint .group.dashed rect { stroke-dasharray: 10 6; }
+svg.blueprint .group.soft rect { fill: rgba(255, 255, 255, 0.05); stroke: rgba(207, 216, 203, 0.35); }
+svg.blueprint .group.solid rect { fill: rgba(0, 0, 0, 0.15); stroke-width: 2.5; }
+/* 節點顏色 */
+svg.blueprint polygon { stroke: #fff; stroke-width: 2; fill: var(--bp-locked); }
+svg.blueprint [data-color="red"] polygon { fill: var(--pikmin-red); }
+svg.blueprint [data-color="yellow"] polygon { fill: var(--pikmin-yellow); }
+svg.blueprint [data-color="blue"] polygon { fill: var(--pikmin-blue); }
+svg.blueprint [data-color="grey"] polygon { fill: #7f8c84; }
+svg.blueprint [data-color="yellow"] .abbr { fill: #2a2a2a; }
+svg.blueprint .node { cursor: pointer; }
+/* 未解鎖：灰色剪影，不可點 */
+svg.blueprint .node.locked polygon,
+svg.blueprint .ghost-pod.locked polygon { fill: var(--bp-locked); stroke: #46524a; }
+svg.blueprint .node.locked .abbr,
+svg.blueprint .ghost-pod.locked .abbr { fill: #8e9a90; }
+svg.blueprint .locked image { opacity: 0.25; filter: grayscale(1); }
+svg.blueprint .ghost-pod { opacity: 0.6; }
+/* 連線：own 實線、ref 虛線 */
+svg.blueprint .edge { stroke: var(--bp-line); stroke-width: 2; fill: none; }
+svg.blueprint .edge.ref { stroke-dasharray: 6 5; }
+svg.blueprint .edge.locked { stroke: var(--bp-locked); }
+svg.blueprint marker path { fill: var(--bp-line); }
+svg.blueprint marker.arrow-focus path { fill: var(--bp-focus); }
+/* 本關高亮 */
+svg.blueprint .node.focus polygon { stroke: var(--bp-focus); stroke-width: 4; }
+svg.blueprint .edge.focus { stroke: var(--bp-focus); stroke-width: 3.5; }
+svg.blueprint.mini .edge { stroke-width: 3; }
