@@ -22,6 +22,220 @@
 // Rule = { kind:'equal', a: string, b: string, message: string }   // 例如 selector 與 labels
 const LEVELS = [
   {
+    id: 'what-is-k8s',
+    order: 1,
+    area: 1,
+    title: '什麼是 Kubernetes',
+    color: 'red',
+    partName: '雷達',
+    blueprintFocus: ['pod'],
+    story: [
+      '歐利馬的太空船撞上一顆陌生星球，零件散落一地。',
+      '他遇見一群會聽指揮的小生物：皮克敏。在這顆星球上，指揮牠們的規則叫做 Kubernetes。',
+    ],
+    teach: [
+      {
+        text: '容器把程式和它需要的檔案打包成映像檔，搬到哪台機器跑都一樣。',
+      },
+      {
+        text: 'Kubernetes 不直接管單一容器，而是管 Pod。Pod 是最小的部署單位，裡面放一個或多個容器。',
+      },
+      {
+        text: 'Node 是實際跑 Pod 的機器，可以是實體機或虛擬機。Control Plane 加上一群 Node，就是一座叢集。',
+      },
+      {
+        text: '你寫下「想要的狀態」，例如要 3 個 Pod。Kubernetes 會一直比對實際狀態，不一樣就自動修正。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'match',
+        prompt: '把每個名詞放到對的定義。',
+        items: ['容器', 'Pod', 'Node', '叢集'],
+        buckets: ['實際跑 Pod 的機器', 'Control Plane 加上一群 Node', '最小部署單位，包一個或多個容器', '打包好的程式與執行環境'],
+        answer: [3, 2, 0, 1],
+        explain: '由小到大：容器裝在 Pod 裡，Pod 跑在 Node 上，Node 加上 Control Plane 組成叢集。Kubernetes 排程的單位是 Pod，不是單一容器。',
+        hint: '想像一層一層包起來：誰裝在誰裡面？',
+      },
+      {
+        type: 'diagnose',
+        prompt: '用 docker run 也能跑容器。為什麼還需要 Kubernetes 這種編排工具？',
+        options: [
+          '它讓單一容器跑得比較快',
+          '它持續維持想要的狀態：容器掛了重建、工作分散到多台機器',
+          '它取代映像檔，程式不用再打包',
+          '它只能在雲端上使用',
+        ],
+        answer: 1,
+        explain: '編排的核心是宣告式：你說要 3 個副本，控制器會持續比對並修正。容器掛了自動重建、機器壞了換地方跑，不用人半夜起床處理。',
+        hint: '想想十台機器、上百個容器時，誰來處理「有東西壞掉」？',
+      },
+    ],
+    realWorld: 'kubectl get nodes',
+  },
+  {
+    id: 'components',
+    order: 2,
+    area: 1,
+    title: '叢集元件',
+    color: 'red',
+    partName: '控制面板',
+    blueprintFocus: ['pod'],
+    story: [
+      '太空船的控制面板亮了起來，上面畫著整座叢集的分工圖。',
+      '指揮中心叫 Control Plane，前線工地叫 Node。歐利馬得先搞懂誰負責什麼。',
+    ],
+    teach: [
+      {
+        text: 'Control Plane 是叢集的大腦。kube-apiserver 是唯一的入口；etcd 存放叢集的所有狀態資料。',
+      },
+      {
+        text: 'kube-scheduler 幫新 Pod 挑 Node；kube-controller-manager 執行各種控制器，把實際狀態拉回想要的狀態。',
+      },
+      {
+        text: '每個 Node 上有 kubelet 照顧 Pod、kube-proxy 維護 Service 的網路規則，容器執行階段用 containerd。',
+      },
+      {
+        text: 'Control Plane 元件不在本遊戲的藍圖裡。藍圖畫的是你部署到叢集裡的物件，例如 Pod。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'match',
+        prompt: '把每個元件放到它工作的位置。',
+        items: ['kubelet', 'etcd', 'kube-proxy', 'kube-scheduler', 'containerd', 'kube-apiserver', 'kube-controller-manager'],
+        buckets: ['Control Plane', 'Node'],
+        answer: [1, 0, 1, 0, 1, 0, 0],
+        explain: 'Control Plane 負責做決定與保存狀態；Node 負責把容器真的跑起來。kubelet 透過 CRI 呼叫 containerd 拉映像檔、啟動容器。',
+        hint: '問自己：這個元件是在「做決定、記帳」，還是「在機器上動手做事」？',
+      },
+      {
+        type: 'diagnose',
+        prompt: '新的皮克敏（Pod）剛建立，還沒決定去哪個 Node。誰幫它挑 Node？',
+        options: ['kube-scheduler', 'kubelet', 'etcd', 'kube-proxy'],
+        answer: 0,
+        explain: 'scheduler 只負責決定：挑好 Node 後透過 kube-apiserver 把結果寫進 Pod 的 nodeName。真正啟動容器的是那個 Node 上的 kubelet。',
+        hint: '分清「做決定」和「動手做」：挑位置屬於哪一種？',
+      },
+      {
+        type: 'diagnose',
+        prompt: '歐利馬用 kubectl 下指令。這個請求第一站送到哪個元件？',
+        options: ['kube-apiserver', 'etcd', 'kube-scheduler', '目標 Node 上的 kubelet'],
+        answer: 0,
+        explain: 'kubectl 只跟 kube-apiserver 溝通。apiserver 驗證請求後把資料存進 etcd；其他元件也都透過 apiserver 讀寫，不直接碰 etcd。',
+        hint: '叢集只有一個正門，所有人都從那裡進出。',
+      },
+    ],
+    realWorld: 'kubectl get pods -n kube-system',
+  },
+  {
+    id: 'kubectl-basics',
+    order: 3,
+    area: 1,
+    title: 'kubectl 與 context',
+    color: 'red',
+    partName: '通訊天線',
+    blueprintFocus: ['pod'],
+    story: [
+      '歐利馬撿到一支遙控器，一按下去皮克敏就有回應。這支遙控器就是 kubectl。',
+      '遙控器能切換頻道，對不同的叢集下指令。按錯頻道可就糟了！',
+    ],
+    teach: [
+      {
+        text: 'kubectl 讀 kubeconfig（預設 ~/.kube/config）找到叢集位址與憑證。一份 kubeconfig 可以放好幾個 context。',
+      },
+      {
+        text: 'context 把叢集、使用者、預設 namespace 綁在一起。kubectl config get-contexts 列出全部，標 * 的是目前使用的。',
+      },
+      {
+        text: '常用動詞：get 列出、describe 看細節與 Events、logs 看容器輸出、apply -f 套用 YAML、delete 刪除。',
+      },
+      {
+        text: '物件分散在不同 namespace。加 -n <namespace> 指定範圍；不加就用 context 設定的預設 namespace。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '切到正式環境 prod-tw，列出 namespace shop 的 Pod。',
+        yaml: '$ kubectl config get-contexts\nCURRENT   NAME       CLUSTER    AUTHINFO   NAMESPACE\n*         kind-dev   kind-dev   kind-dev\n          prod-tw    prod-tw    admin      shop\n\n$ kubectl config ___1___ prod-tw\n$ kubectl get pods -n ___2___',
+        chips: ['use-context', 'set-context', 'get-contexts', 'shop', 'default', 'kube-system'],
+        answer: ['use-context', 'shop'],
+        explain: 'use-context 改的是 kubeconfig 的 current-context，之後每個指令都打到 prod-tw。set-context 只修改 context 內容，不會切換。下指令前先確認 context，避免誤動正式環境。',
+        hint: '一個指令是「切換」，一個是「修改」，一個是「列出」。',
+      },
+      {
+        type: 'fill',
+        prompt: '皮克敏剛重啟過。看它「上一次」當掉前的 log。',
+        yaml: '$ kubectl get pods -n shop\nNAME                   READY   STATUS    RESTARTS      AGE\napi-7d9f8c6b5d-x2k4p   1/1     Running   3 (40s ago)   10m\n\n$ kubectl logs ___1___ -n shop ___2___',
+        chips: ['api-7d9f8c6b5d-x2k4p', 'api', '--previous', '--follow', '--all-containers'],
+        answer: ['api-7d9f8c6b5d-x2k4p', '--previous'],
+        explain: 'logs 要給完整 Pod 名稱，或 deploy/api 這種「類型/名稱」。--previous 讀上一個已結束容器的 log；新容器剛啟動，通常還看不到當掉的原因。',
+        hint: 'RESTARTS 不是 0，代表現在的容器是新的。你要看的是哪一個容器？',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'Pod 卡在 Pending，kubectl logs 什麼都印不出來。下一步該用哪個指令？',
+        options: ['kubectl describe pod，看 Events', 'kubectl logs --previous', 'kubectl delete pod 再重建', 'kubectl apply -f 同一份 YAML'],
+        answer: 0,
+        explain: 'Pending 時容器還沒啟動，沒有 log 可看。describe 會列出 Events，例如 FailedScheduling。記法：logs 是容器自己說的話，describe 是 Kubernetes 替它寫的紀錄。',
+        hint: '容器還沒跑起來，誰會替它留下紀錄？',
+      },
+    ],
+    realWorld: 'kubectl config get-contexts',
+  },
+  {
+    id: 'local-cluster',
+    order: 4,
+    area: 1,
+    title: '本機叢集',
+    color: 'red',
+    partName: '起落架',
+    blueprintFocus: ['pod'],
+    story: [
+      '想練習指揮皮克敏，又不想碰正式環境？歐利馬決定先在自己的電腦上蓋一座迷你叢集。',
+      '三位工匠前來推薦：kind、minikube、k3d。挑一個順手的吧！',
+    ],
+    teach: [
+      {
+        text: 'kind 是 Kubernetes IN Docker：每個 Node 是一個容器。它主要為測試 Kubernetes 本身而設計，也適合本機開發與 CI。',
+      },
+      {
+        text: 'minikube 可用 VM 或容器當 driver 跑本機叢集，內建 addons（例如 metrics-server）與 dashboard，適合學習。',
+      },
+      {
+        text: 'k3d 把輕量發行版 k3s 跑在 Docker 容器裡，資源吃得少，建立很快。',
+      },
+      {
+        text: '不一定要 Docker Desktop：Linux 的 Docker Engine 就能跑 kind 與 k3d；minikube 也能用 VM driver。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'diagnose',
+        prompt: '哪個工具主要為測試 Kubernetes 本身而設計，而且每個 Node 都是一個容器？',
+        options: ['kind', 'minikube', 'k3d', 'Docker Desktop 內建的 Kubernetes'],
+        answer: 0,
+        explain: 'kind 用容器模擬 Node，kind create cluster 一行就建好，設定檔還能宣告多個 Node。k3d 也用容器當 Node，但它跑的是 k3s 發行版。',
+        hint: '名字本身就是縮寫，拆開唸看看。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '同事說：「沒有 Docker Desktop 就不能在本機跑 Kubernetes。」哪句話才正確？',
+        options: [
+          'Docker Desktop 是必需的，沒得選',
+          '不是必需：Linux 上裝 Docker Engine 就能跑 kind，minikube 也能用 VM driver',
+          '一定要租雲端叢集才能練習',
+          '只要裝好 kubectl 就自帶一座叢集',
+        ],
+        answer: 1,
+        explain: 'Docker Desktop 只是方便的選項之一。kind、k3d 需要容器引擎，Linux 上的 Docker Engine 就夠；minikube 還能用 VM driver。kubectl 只是客戶端，本身不帶叢集。',
+        hint: '分清「容器引擎」和「某個桌面應用程式」是兩件事。',
+      },
+    ],
+    realWorld: 'kind create cluster --name dev',
+  },
+  {
     id: 'pod-basics',
     order: 5,
     area: 2,

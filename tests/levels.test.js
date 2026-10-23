@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { LEVELS } = require('../src/data/levels.js');
 const { validateLevel } = require('../src/engine/validate.js');
+// 測試用樣本：固定用含 fill 題的 pod-basics（LEVELS[0] 會隨內容增加而改變）。
+const SAMPLE = LEVELS.find((l) => l.id === 'pod-basics');
 
 test('every level valid', () => {
   for (const l of LEVELS) assert.deepEqual(validateLevel(l), [], l.id);
@@ -17,7 +19,7 @@ test('ids unique and orders unique positive integers', () => {
 });
 
 test('validateLevel catches fill answer not in chips', () => {
-  const bad = structuredClone(LEVELS[0]);
+  const bad = structuredClone(SAMPLE);
   const fill = bad.tasks.find((t) => t.type === 'fill');
   assert.ok(fill, 'sample needs a fill task');
   fill.answer[0] = 'zzz-not-a-chip';
@@ -26,43 +28,43 @@ test('validateLevel catches fill answer not in chips', () => {
 
 test('teach text <= 80 chars', () => {
   for (const l of LEVELS) for (const c of l.teach) assert.ok([...c.text].length <= 80, l.id);
-  const bad = structuredClone(LEVELS[0]);
+  const bad = structuredClone(SAMPLE);
   bad.teach[0].text = 'x'.repeat(81);
   assert.ok(validateLevel(bad).some((m) => m.includes('80')));
 });
 
 test('yaml <= 15 lines', () => {
-  const bad = structuredClone(LEVELS[0]);
+  const bad = structuredClone(SAMPLE);
   bad.teach[0].yaml = Array(16).fill('a: 1').join('\n');
   assert.ok(validateLevel(bad).some((m) => m.includes('15')));
 });
 
 test('tasks 1..3', () => {
-  const none = structuredClone(LEVELS[0]);
+  const none = structuredClone(SAMPLE);
   none.tasks = [];
   assert.ok(validateLevel(none).some((m) => m.includes('tasks')));
-  const four = structuredClone(LEVELS[0]);
-  four.tasks = [0, 1, 2, 3].map(() => structuredClone(LEVELS[0].tasks[0]));
+  const four = structuredClone(SAMPLE);
+  four.tasks = [0, 1, 2, 3].map(() => structuredClone(SAMPLE.tasks[0]));
   assert.ok(validateLevel(four).some((m) => m.includes('tasks')));
 });
 
 test('every task needs explain (<= 120); hint optional (<= 80)', () => {
-  const noExplain = structuredClone(LEVELS[0]);
+  const noExplain = structuredClone(SAMPLE);
   delete noExplain.tasks[0].explain;
   assert.ok(validateLevel(noExplain).some((m) => m.includes('explain missing')));
-  const longExplain = structuredClone(LEVELS[0]);
+  const longExplain = structuredClone(SAMPLE);
   longExplain.tasks[0].explain = 'x'.repeat(121);
   assert.ok(validateLevel(longExplain).some((m) => m.includes('explain exceeds 120')));
-  const longHint = structuredClone(LEVELS[0]);
+  const longHint = structuredClone(SAMPLE);
   longHint.tasks[0].hint = 'x'.repeat(81);
   assert.ok(validateLevel(longHint).some((m) => m.includes('hint exceeds 80')));
-  const noHint = structuredClone(LEVELS[0]);
+  const noHint = structuredClone(SAMPLE);
   delete noHint.tasks[0].hint;
   assert.deepEqual(validateLevel(noHint), []);
 });
 
 test('other task types are checked', () => {
-  const mk = (task) => ({ ...structuredClone(LEVELS[0]), tasks: [task] });
+  const mk = (task) => ({ ...structuredClone(SAMPLE), tasks: [task] });
   assert.ok(validateLevel(mk({ type: 'order', prompt: 'p', items: ['a', 'b'], answer: [0, 0] })).length);
   assert.ok(validateLevel(mk({ type: 'diagnose', prompt: 'p', output: 'o', options: ['a'], answer: 3, explain: 'e' })).length);
   assert.ok(validateLevel(mk({ type: 'connect', prompt: 'p', nodes: ['a'], edges: [{ from: 'a', to: 'z', kind: 'own' }] })).length);
@@ -78,7 +80,7 @@ const PLAN_IDS = ['what-is-k8s', 'components', 'kubectl-basics', 'local-cluster'
   'canary', 'volumes', 'configmap', 'secret', 'storage', 'statefulset', 'resources', 'limitrange', 'metrics', 'hpa',
   'vpa', 'rbac', 'pod-security', 'helm', 'final-deploy'];
 
-const base = () => structuredClone(LEVELS[0]);
+const base = () => structuredClone(SAMPLE);
 const withTasks = (tasks, extra) => ({ ...base(), ...(extra || {}), tasks });
 const DIAG = { type: 'diagnose', prompt: 'p', output: 'o', options: ['a', 'b'], answer: 0, explain: 'e' };
 
