@@ -1,0 +1,76 @@
+// 存檔：createSave(storage) 與 unlockedCount(save, levels)
+// 不可 require 任何東西（瀏覽器環境沒有 require）。
+const SAVE_KEY = 'k8s-pikmin';
+
+function defaultSave() {
+  return { version: 1, stars: {}, lastLevel: null };
+}
+
+function createSave(storage) {
+  let state = defaultSave();
+
+  function load() {
+    let next = defaultSave();
+    try {
+      const raw = storage.getItem(SAVE_KEY);
+      if (raw != null) {
+        const d = JSON.parse(raw);
+        if (d && d.version === 1 && d.stars && typeof d.stars === 'object' && !Array.isArray(d.stars)) {
+          next = {
+            version: 1,
+            stars: d.stars,
+            lastLevel: typeof d.lastLevel === 'string' ? d.lastLevel : null,
+          };
+        }
+      }
+    } catch (e) {
+      next = defaultSave();
+    }
+    state = next;
+    return state;
+  }
+
+  function persist() {
+    try {
+      storage.setItem(SAVE_KEY, JSON.stringify(state));
+    } catch (e) {
+      // 寫入失敗：保留記憶體狀態
+    }
+    return state;
+  }
+
+  function recordStars(levelId, stars) {
+    const prev = state.stars[levelId] || 0;
+    if (stars > prev) state.stars[levelId] = stars;
+    return persist();
+  }
+
+  function setLastLevel(levelId) {
+    state.lastLevel = levelId;
+    return persist();
+  }
+
+  function reset() {
+    state = defaultSave();
+    try {
+      storage.removeItem(SAVE_KEY);
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  load();
+  return { load, recordStars, setLastLevel, reset };
+}
+
+function unlockedCount(save, levels) {
+  const sorted = levels.slice().sort((a, b) => a.order - b.order);
+  let n = 0;
+  for (const l of sorted) {
+    if ((save.stars[l.id] || 0) >= 1) n++;
+    else break;
+  }
+  return Math.min(n + 1, levels.length);
+}
+
+if (typeof module !== 'undefined') module.exports = { createSave, unlockedCount };
