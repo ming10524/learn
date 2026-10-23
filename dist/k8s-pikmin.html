@@ -48,14 +48,1361 @@ body {
 .btn:active { filter: brightness(0.9); }
 .pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
 
+/* ===== 藍圖（blueprint.js 產生的 SVG） ===== */
+:root {
+  --bp-line: #cfd8cb;
+  --bp-locked: #5d6a5f;
+  --bp-focus: #ffe680;
+}
+svg.blueprint { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
+svg.blueprint text { font-family: inherit; text-anchor: middle; fill: var(--text); pointer-events: none; }
+svg.blueprint .abbr { font-size: 15px; font-weight: 700; fill: #fff; }
+svg.blueprint .label { font-size: 11px; fill: var(--text-dim); }
+svg.blueprint .group-label { font-size: 13px; text-anchor: start; fill: var(--text-dim); }
+/* 群組框：cluster 虛線、namespace 淺色、Node 實線 */
+svg.blueprint .group rect { fill: none; stroke: var(--bp-line); stroke-width: 2; }
+svg.blueprint .group.dashed rect { stroke-dasharray: 10 6; }
+svg.blueprint .group.soft rect { fill: rgba(255, 255, 255, 0.05); stroke: rgba(207, 216, 203, 0.35); }
+svg.blueprint .group.solid rect { fill: rgba(0, 0, 0, 0.15); stroke-width: 2.5; }
+/* 節點顏色 */
+svg.blueprint polygon { stroke: #fff; stroke-width: 2; fill: var(--bp-locked); }
+svg.blueprint [data-color="red"] polygon { fill: var(--pikmin-red); }
+svg.blueprint [data-color="yellow"] polygon { fill: var(--pikmin-yellow); }
+svg.blueprint [data-color="blue"] polygon { fill: var(--pikmin-blue); }
+svg.blueprint [data-color="grey"] polygon { fill: #7f8c84; }
+svg.blueprint [data-color="yellow"] .abbr { fill: #2a2a2a; }
+svg.blueprint .node { cursor: pointer; }
+/* 未解鎖：灰色剪影，不可點 */
+svg.blueprint .node.locked polygon,
+svg.blueprint .ghost-pod.locked polygon { fill: var(--bp-locked); stroke: #46524a; }
+svg.blueprint .node.locked .abbr,
+svg.blueprint .ghost-pod.locked .abbr { fill: #8e9a90; }
+svg.blueprint .locked image { opacity: 0.25; filter: grayscale(1); }
+svg.blueprint .ghost-pod { opacity: 0.6; }
+/* 連線：own 實線、ref 虛線 */
+svg.blueprint .edge { stroke: var(--bp-line); stroke-width: 2; fill: none; }
+svg.blueprint .edge.ref { stroke-dasharray: 6 5; }
+svg.blueprint .edge.locked { stroke: var(--bp-locked); }
+svg.blueprint marker path { fill: var(--bp-line); }
+svg.blueprint marker.arrow-focus path { fill: var(--bp-focus); }
+svg.blueprint marker.arrow-locked path { fill: var(--bp-locked); }
+/* 本關高亮 */
+svg.blueprint .node.focus polygon { stroke: var(--bp-focus); stroke-width: 4; }
+svg.blueprint .edge.focus { stroke: var(--bp-focus); stroke-width: 3.5; }
+svg.blueprint.mini .edge { stroke-width: 3; }
+
+/* ===== 遊戲畫面（game.js） ===== */
+#app { position: relative; padding: 12px 16px 96px; }
+h1, h2, h3 { margin: 0; line-height: 1.3; }
+h1 { font-size: 24px; }
+h2 { font-size: 20px; }
+p { margin: 8px 0; }
+pre {
+  margin: 8px 0; padding: 10px 12px; overflow-x: auto;
+  background: #0f1a12; border-radius: 8px;
+  font: 13px/1.6 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; white-space: pre;
+}
+code.real {
+  display: block; margin: 8px 0 16px; padding: 10px 12px; overflow-x: auto; white-space: nowrap;
+  background: #0f1a12; border-radius: 8px; color: var(--pikmin-yellow);
+  font: 14px ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+.dim, .hint, .note { color: var(--text-dim); }
+.hint { font-size: 14px; }
+.row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.btn-ghost { background: transparent; border: 1px solid var(--text-dim); color: var(--text); }
+.btn-wide { width: 100%; }
+.sprite { display: inline-block; vertical-align: middle; }
+.sprite.off { opacity: 0.25; filter: grayscale(1); }
+.sprite-wrap { display: inline-block; line-height: 0; }
+[data-sprite] { display: inline-block; }
+
+/* home */
+.home-head { text-align: center; padding: 16px 0 8px; }
+.stats { display: flex; justify-content: center; gap: 16px; color: var(--text-dim); }
+.level-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.level-item {
+  width: 100%; min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  background: var(--bg-card); color: var(--text); border: 0; border-radius: 10px; font: inherit; text-align: left; cursor: pointer;
+}
+.level-item.locked { opacity: 0.45; cursor: not-allowed; }
+.lv-dot { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--bp-locked); }
+.lv-dot[data-color="red"] { background: var(--pikmin-red); }
+.lv-dot[data-color="yellow"] { background: var(--pikmin-yellow); }
+.lv-dot[data-color="blue"] { background: var(--pikmin-blue); }
+.lv-name { flex: 1; }
+.lv-stars { display: flex; align-items: center; gap: 4px; color: var(--pikmin-yellow); white-space: nowrap; }
+.note { text-align: center; font-size: 14px; }
+
+/* level */
+.level-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.level-head > div { flex: 1; min-width: 0; }
+.level-head p { margin: 0; font-size: 13px; }
+.mini-bp { flex: none; width: 72px; height: 110px; padding: 2px; background: var(--bg-card); border: 0; border-radius: 8px; cursor: pointer; }
+.mini-bp svg.blueprint { width: 100%; height: 100%; }
+.mini-bp svg .node { pointer-events: none; }
+.card, .task { background: var(--bg-card); border-radius: 12px; padding: 14px; }
+.card .btn { margin-top: 8px; width: 100%; }
+.prompt { font-weight: 600; margin-top: 0; }
+pre.fill { line-height: 2.2; }
+.slot {
+  min-height: 32px; min-width: 56px; padding: 0 8px; margin: 0 2px;
+  background: #33493a; color: var(--text); border: 2px dashed var(--text-dim); border-radius: 6px;
+  font: inherit; cursor: pointer; vertical-align: middle;
+}
+.slot.selected { border: 2px solid var(--bp-focus); background: #4a5a2e; }
+.slot.wrong { border-color: var(--pikmin-red); background: #5a2a26; }
+.chips, .options, .order-items { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.chip, .option, .order-item {
+  min-height: 44px; padding: 8px 12px; border: 2px solid transparent; border-radius: 8px;
+  background: #33493a; color: var(--text); font: inherit; cursor: pointer; text-align: left;
+}
+.options, .order-items { flex-direction: column; }
+.option.picked, .order-item.picked { border-color: var(--bp-focus); }
+.order-item b { color: var(--bp-focus); }
+.sequence { margin: 8px 0; padding-left: 24px; }
+.sequence li.wrong { color: #ff8a80; }
+.sequence li.hint { list-style: none; margin-left: -24px; }
+.connect-bp { background: #0f1a12; border-radius: 8px; }
+.connect-bp svg.blueprint { max-height: 300px; }
+svg.blueprint .node.dim { opacity: 0.3; }
+svg.blueprint .node.picked polygon { stroke: #fff; stroke-width: 6; }
+.edges { margin: 4px 0 8px; padding-left: 20px; }
+.feedback { display: flex; gap: 10px; align-items: center; margin-top: 12px; padding: 10px; border-radius: 8px; background: #3a2422; }
+.feedback p { margin: 2px 0; }
+.submit-bar { margin-top: 12px; }
+
+/* result */
+.result { text-align: center; padding-top: 16px; }
+.part { margin: 16px 0 8px; }
+.flowers { display: flex; justify-content: center; gap: 12px; }
+.stars { color: var(--pikmin-yellow); font-size: 22px; letter-spacing: 4px; }
+
+/* blueprint 覆蓋層 */
+.bp-screen h2 { font-size: 18px; }
+.bp-full { margin-top: 8px; background: #0f1a12; border-radius: 8px; overflow: hidden; }
+.bp-full svg.blueprint { height: 62dvh; }
+.drawer {
+  position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 10;
+  width: 360px; max-width: 100%; max-height: 60dvh; overflow-y: auto;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  background: var(--bg-card); border-radius: 16px 16px 0 0; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.5);
+}
+
+/* 左下角的皮克敏 */
+.buddy {
+  position: fixed; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 5; pointer-events: none;
+  left: max(8px, calc(50% - 172px));
+}
+
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
-window.ASSETS = {sprites:{manifest:{},dataUri:""},backgrounds:{}};
+window.ASSETS = {"sprites": {"manifest": {"pikmin_red": {"w": 24, "h": 24, "fps": 6, "states": {"idle": {"x": 0, "y": 0, "frames": 2}, "walk": {"x": 48, "y": 0, "frames": 2}, "carry": {"x": 96, "y": 0, "frames": 2}, "pluck": {"x": 144, "y": 0, "frames": 3}}}, "pikmin_yellow": {"w": 24, "h": 24, "fps": 6, "states": {"idle": {"x": 0, "y": 24, "frames": 2}, "walk": {"x": 48, "y": 24, "frames": 2}, "carry": {"x": 96, "y": 24, "frames": 2}, "pluck": {"x": 144, "y": 24, "frames": 3}}}, "pikmin_blue": {"w": 24, "h": 24, "fps": 6, "states": {"idle": {"x": 0, "y": 48, "frames": 2}, "walk": {"x": 48, "y": 48, "frames": 2}, "carry": {"x": 96, "y": 48, "frames": 2}, "pluck": {"x": 144, "y": 48, "frames": 3}}}, "olimar": {"w": 24, "h": 32, "fps": 4, "states": {"idle": {"x": 216, "y": 0, "frames": 2}, "whistle": {"x": 264, "y": 0, "frames": 2}}}, "bulborb": {"w": 40, "h": 32, "fps": 4, "states": {"idle": {"x": 312, "y": 0, "frames": 2}, "bite": {"x": 392, "y": 0, "frames": 2}}}, "onion_red": {"w": 48, "h": 48, "fps": 4, "states": {"idle": {"x": 0, "y": 72, "frames": 1}}}, "onion_yellow": {"w": 48, "h": 48, "fps": 4, "states": {"idle": {"x": 48, "y": 72, "frames": 1}}}, "onion_blue": {"w": 48, "h": 48, "fps": 4, "states": {"idle": {"x": 96, "y": 72, "frames": 1}}}, "ship": {"w": 64, "h": 48, "fps": 4, "states": {"broken": {"x": 144, "y": 72, "frames": 1}, "complete": {"x": 208, "y": 72, "frames": 1}}}, "flower_leaf": {"w": 12, "h": 12, "fps": 4, "states": {"idle": {"x": 272, "y": 72, "frames": 1}}}, "flower_bud": {"w": 12, "h": 12, "fps": 4, "states": {"idle": {"x": 284, "y": 72, "frames": 1}}}, "flower_bloom": {"w": 12, "h": 12, "fps": 4, "states": {"idle": {"x": 296, "y": 72, "frames": 1}}}, "ship_part": {"w": 16, "h": 16, "fps": 4, "states": {"idle": {"x": 0, "y": 120, "frames": 30}}}}, "dataUri": "data:image/png;base64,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"}, "backgrounds": {"bg_1": "data:image/png;base64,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", "bg_2": "data:image/png;base64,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", "bg_3": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAWgAAADICAYAAADFjnuPAAAGNElEQVR42u3dzW0TbRRA4VSRHUggdkRBYgcoChsaYEkJKQGJVqglhVAAXRjF0iw88gj/vnN/nk86i5NYwLy+c/L5xoGbV1/uNwCAeNw4BAAQaACAQAOAQAMABBoABBoAINAAgMVA3/34unlh+gDnnPMYLtCccx410F5GAIAdNADADppzzu2gOeec20EDgB00AMAOmnPOuR0055zbQQMA7KABwA6ac865HTTnnPPdFYeD4ZzzWC7QnHMeNdAOgnPO7aA555zbQXPOuR0055xzO2jOObeD5pxzbgfNOefcDppzzu2gOeec20FzzrkdNOeccztozjnnuztoAEAsBBoAogbaSwrOObeD5pxzbgcNAHbQAAA7aM45t4PmnHNuBw0AsIMGAIEGAAg0AAg0AECgAQACDQACDQAQaAAQaACAQAOAQAMABBoAINAAINAAAIEGgPqBfvz5ffPC9AHOOecxXKA55zxqoL2MAAA7aACAHTTnnNtBc845t4MGADtoAIAdNOeccztozjm3gwYA2EEDgB0055xzO2jOOee7Kw4HwznnsVygOec8aqAdBOec20Fzzjm3g+accztozjnndtCcc24HzTnn3A6ac865HTTnnNtBc845t4PmnHM7aM4553bQnHPOd3fQAIBYCDQARA20lxScc24HzTnn3A4aAOygAQB20JxzbgfNOefcDhoAYAcNAAINABBoABBoAIBAAwD2B/rdtw9XwWEDgEADQI1AXyvIAg4AAg0AAi3cAHA8p/ZPoAFAoIUbyBoK9+c65ynQgEC7PwXaYABVAtzlvl37XAQaEGj3rUDH4On305bpCcjm3a+fX3YeEBuBFmgu0BDo3i+5vOREx9UFBFqgBVqgIdDAPOBWDtdxMwaBhkALNAQaVkKwwoBAQ6AFGgINeFufFQYEGgIt0BBowCrECgMCDYEWaECgYQVihQGBBgRaoCHQEG5/aRHm3H58exYCDQg0BFqgDWbewYwabrNWa+6j3xcCbVAFWqAFWqCRaTCjDeqpf27f3DPvme8DgTawAi3Q5j1qoLO+1DWgNQa22xca5J730XMk0AZWoGHeswQ6y0A/f3q/w/Tf/OMG9DwOPefoN1T3YI+agyoBPnbuBVqgBVqgBVqgY760nR/MoQeYLdjRBvPUcxbs3PPTbQ6i9kWgBVqgBVqgqwU62gEeijCPOeesgc4aanMQ83oFWqDdmAJtDgRaoDu8jUigcwTbHOS6XoEWaDemQJsDgfYSpPIb8AU6ZrDNQa3rFWiBdmMKtDkQ6NgHuvaNlz1EgrxOqM1B7+sVaIF2Ywq0ORDo6/L3z/NeugbDOecMtzlwvfsQaDhngTYHAm1gnDPMgesVaOFwzjAHAu0A3ZjOxhwItEAbGOcMcyDQDhDOGeZAoA2Mc4Y5cL3/D/Tjr89blh4Y9fPTgU2fXzrArNcX7fNLg+p8ej7/8/uv2vWv3ReB9nmB9nmBjhro6RMAgFgINAAINABAoAGgQqAf7l5vXpg+MPkSHudxHudxHjfmcQLtcR7ncR4XPdAAgFgINAAI9Bju39xuyfrrV/1zX+r3z3r+3Z//7td76p9HoAVaoAXL9XYL9KgDOvb3uXQoqoQPNZ6HKvOwdB3d5l2gBRoCLdDRAz2/cDc+gO5fWNfuoEADEOjogYaXylYszuPc663yzbkoz69Au8EFyXkItEBDKMZfny8gns8130wg0BBogfZ8CrRwwQ+emEcItBtCoJ0jcH6guw6YGwu+QPe970ddv0C7bsD8Vw20weoxwNF+pN2PAud6fs/99bvetwIt0AINgRZoZH6pJUTCmuncT70/BBoCLdACLdBjA53lJQwwImBZ5tnbHGNfv0ADAu3584MqY360040x5vdb60etu/166P0FQ6AFWqAFGgId+wa49jfd3Lhe8vrmcN/nt82/6i3QEGiBFmiBQaPgeTtczuexepcEGgIt0ALtbXa+AGR+e9ax3xT0jxD7Apzx/o/2TWOBFmiBhkBXDzQAXCpk/lIzgQYg0DkC7YByvg3HN2GAuisXgRZogYZARw+0JwheWsYNhbnu+T+GAg2BFmhzLtBCHfEcRr0k9JdY1ZjPKs9zux9UEWiBFmiBdt9dln/YSHxbe/VsfwAAAABJRU5ErkJggg==", "bg_4": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAWgAAADICAYAAADFjnuPAAAFVklEQVR42u3csVHjUBSFYXdEBxTihJQCCAhcATUQEFICBbgEQkLHQETgRIw9o0Aeezw2SDrvvS/4gx8p2D3vvrOjuzu7WK03HQAgj4UQAEBBAwAUNAAoaACAggYABQ0AUNAAgJMF/frx1e3of8A55zzDFTTnnKcWtM8IALCDBgDYQXPOuR0055xzO2gAsIMGANhBc845t4PmnHM7aACAHTQA2EFzzjm3g+accz5ccQiGc86zXEFzznlqQQuCc87toDnnnNtBc865HTTnnHM7aM45t4PmnHNuB80559wOmnPO7aA555zbQXPOuR0055xzO2jOOefDHTQAIAsFDQCpBe2TgnPO7aA555zbQQOAHTQAwA6ac87toDnnnNtBAwDsoAFAQQMAFDQAKGgAgIIGAChoAFDQAAAFDQAKGgCgoAFAQQMAFDQAQEEDgIIGAChoAKi/oN+/f7od/Q8455xnuILmnPPUgvYZAQB20AAAO2jOObeD5pxzbgcNAHbQAAA7aM4553bQnHNuBw0AsIMGADtozjnndtCcc86HKw7BcM55litozjlPLWhBcM65HTTnnHM7aM45t4PmnHNuB80553bQnHPO7aA555zbQXPOuR0055xzO2jOObeD5pxzbgfNOed8uIMGAGShoAEgtaB9UnDOuR0055xzO2gAsIMGANhBc865HTTnnHM7aACAHTQAKGgAgIIGAAUNAFDQAIDjBX33/DQKwgYABQ0AdRT0WIWswAFAQQOAglbcAHA51/afggYABa24gVKLwv2cJ08FDSho91NBGwyglgJu5d7OnYuCBhS0e6ugM/jcbvf0B1Cat/775/87D8hGQStorqChoNv+5PLJiRZXF1DQClpBK2goaOCwwK0cxnEzBgUNBa2goaBhJQQrDChoKGgFDQUN+Gd9VhhQ0FDQChoKGrAKscKAgoaCVtCAgoYViBUGFDSgoBU0FDQUt/+0CIfcPtz/CQUNKGgoaAVtMMsdzNTiNmt1zX36vVDQBlVBK2gFraBR0mCmDeq1v25/uWfeS74HCtrAKmgFbd5TC7rUT10DWsfAtvYHDcqe96nnSEEbWAUN815KQRtoA9oS5mmePM2RgnahoKAVdN0FXcqnrYsEc2R+apsfBe2CQUGjtoJ24Vwsc2N+MO4cKWgXDAoaCtrFc6HMjfkxPwpaQUNBQ0G7eC6WuTE3GGt+FLSLBnMDBd3mxZOpeTE3uHauFLSChoKGggYUt0LGJShoQEFDQQMAFDQAKGgAgIIGAAUNAFDQAIDzBb18We459aLnnnvuuefTPlfQnnvuueepBd0/AABkoaABQEEDABQ0ANRQ0DePb92O/ge9n8J73vOe97w3zXsK2nve85730gs6hdV6c5S0X2cpyFOe8iwXBe0CQJ7ybLWgHYA85SlP2ShoFwDylGfbBe0ADLQ85SmbafJU0C6APCHP1IJ2AAZanvKUTWaeCtoFkKc8ZZNa0EI20PKUJzLzVNAugDzlCQXtAOQJecpTQbsA8pQnFLQDMNCQpzwVtAOTpzzlqaAdgIGGPOWpoB2YPOUpT3nOV9AOQJ7ylKdsFLQLAHnKs+2CdgAGWp7ylM00eSpoF0CekGdqQTsAAy1PecomM08F7QLIU56ySS1oIRtoecoTmXkqaBdAnvKEgnYA8oQ85amgXQB5yhMK2gEYaMhTngragclTnvJU0A7AQEOe8lTQDkye8pSnPOcraAcgT3nKUzYK2gWAPOXZdkE7AAMtT3nKZpo8FbQLIE/IM7WgHYCBlqc8ZZOZp4J2AeQpT9mkFrSQDbQ85YnMPBW0CyBPeSI0z1+b8T6UsbYrNwAAAABJRU5ErkJggg==", "bg_5": "data:image/png;base64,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"}};
 </script>
 <script>
+/* data/levels.js */
+// Level = { id: string, order: number, area: 1|2|3|4|5, title: string, color: 'red'|'yellow'|'blue',
+//   partName: string, blueprintFocus: string[],   // 本關高亮的藍圖節點 id
+//   story: string[],                              // 劇情卡，每張 ≤ 80 字
+//   teach: { text: string, yaml?: string }[],     // 教學卡
+//   tasks: Task[],                                // 1~3 題
+//   realWorld: string }                           // 一行真實指令
+// Task =
+//   { type:'fill', prompt, yaml: string /* 以 ___1___ 標空格 */, chips: string[], answer: string[] /* 依空格序 */ }
+// | { type:'order', prompt, items: string[], answer: number[] /* items 的正確索引順序 */ }
+// | { type:'diagnose', prompt, output: string /* 模擬 kubectl 輸出 */, options: string[], answer: number, explain: string }
+// | { type:'connect', prompt, nodes: string[] /* 藍圖節點 id */, edges: {from,to,kind:'own'|'ref'}[] /* 正解 */,
+//     rules?: Rule[], ctx?: { [path: string]: string } /* rules 比對用的靜態值，例如 {'svc.selector.app':'web'} */ }
+// Rule = { kind:'equal', a: string, b: string, message: string }   // 例如 selector 與 labels
+const LEVELS = [
+  {
+    id: 'pod-basics',
+    order: 5,
+    area: 2,
+    title: '第一個 Pod',
+    color: 'red',
+    partName: '主引擎',
+    blueprintFocus: ['pod'],
+    story: [
+      '歐利馬在草叢裡拔出第一隻紅皮克敏！在 Kubernetes 裡，這隻小傢伙就是一個 Pod。',
+      '主引擎掉在前方。用 kubectl 下指令，叫紅皮克敏把它扛回來吧。',
+    ],
+    teach: [
+      {
+        text: 'Pod 是 Kubernetes 最小的部署單位。一個 Pod 裡放一個或多個容器，共用網路與儲存空間。',
+      },
+      {
+        text: '最小的 Pod YAML：apiVersion 是 v1，kind 是 Pod，containers 列出容器名稱與 image。',
+        yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27\n    ports:\n    - containerPort: 80',
+      },
+      {
+        text: 'containerPort 只是說明容器聽哪個 port，不寫也能連。用 kubectl apply -f 建立 Pod。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '補上空格，讓紅皮克敏（Pod）跑起 nginx。',
+        yaml: 'apiVersion: v1\nkind: ___1___\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    ___2___: nginx:1.27\n    ports:\n    - ___3___: 80',
+        chips: ['Pod', 'Deployment', 'image', 'containerPort', 'containerPorts', 'port'],
+        answer: ['Pod', 'image', 'containerPort'],
+      },
+      {
+        type: 'diagnose',
+        prompt: '紅皮克敏一直站著不動。看看輸出，問題出在哪？',
+        output: '$ kubectl get pod web\nNAME   READY   STATUS             RESTARTS   AGE\nweb    0/1     ImagePullBackOff   0          2m\n\n$ kubectl describe pod web | grep Image:\n    Image:          ngnix:1.27',
+        options: ['image 名稱打錯', '節點記憶體不夠', '程式啟動後當掉', 'Service 沒有建立'],
+        answer: 0,
+        explain: 'ImagePullBackOff 代表拉不到 image。仔細看：ngnix 應該是 nginx。改好 image 名稱再 apply 一次。',
+      },
+    ],
+    realWorld: 'kubectl describe pod <name>',
+  },
+  {
+    id: 'pod-lifecycle',
+    order: 6,
+    area: 2,
+    title: 'Pod 的一生',
+    color: 'red',
+    partName: '無線電',
+    blueprintFocus: ['pod', 'rs'],
+    story: [
+      '糟了！紅章魚蟲一口吞掉了皮克敏。這就是 Pod 掛掉的時候。',
+      '洋蔥會再生出新的皮克敏。不過歐利馬得先查清楚：牠是怎麼被吃掉的？',
+    ],
+    teach: [
+      {
+        text: 'Pod 的 phase 有五種：Pending、Running、Succeeded、Failed、Unknown。',
+      },
+      {
+        text: 'Pending 代表還沒排到節點，或容器還在準備。這時 STATUS 欄可能顯示 ContainerCreating。',
+      },
+      {
+        text: '容器一直當掉又重啟，STATUS 會變成 CrashLoopBackOff，重啟間隔越拉越長。',
+      },
+      {
+        text: '查原因先看 kubectl describe pod 的 Events，再用 kubectl logs --previous 看上一次的 log。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'order',
+        prompt: '排出 Pod 從建立到結束依序經過的狀態。',
+        items: ['Running', 'Pending', 'Succeeded / Failed', 'ContainerCreating'],
+        answer: [1, 3, 0, 2],
+      },
+      {
+        type: 'diagnose',
+        prompt: '皮克敏一直倒下又爬起來。下一步該怎麼查？',
+        output: '$ kubectl describe pod web\n...\n    Last State:     Terminated\n      Reason:       Error\n      Exit Code:    1\n    Restart Count:  5\nEvents:\n  Type     Reason   Age                From     Message\n  ----     ------   ----               ----     -------\n  Warning  BackOff  12s (x20 over 4m)  kubelet  Back-off restarting failed container web in pod web_default',
+        options: ['CrashLoopBackOff，看 kubectl logs --previous', 'ImagePullBackOff，改 image 名稱', 'Pending，加開節點', '節點壞了，重開節點'],
+        answer: 0,
+        explain: '容器啟動後以 Exit Code 1 結束，kubelet 一再重啟它，這就是 CrashLoopBackOff。用 --previous 看上一次當掉前的 log。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '新的皮克敏一直沒出洋蔥。看看 Events，原因是什麼？',
+        output: '$ kubectl get pod web\nNAME   READY   STATUS    RESTARTS   AGE\nweb    0/1     Pending   0          5m\n\n$ kubectl describe pod web\n...\nEvents:\n  Type     Reason            Age  From               Message\n  ----     ------            ---  ----               -------\n  Warning  FailedScheduling  30s  default-scheduler  0/3 nodes are available: 3 Insufficient memory.',
+        options: ['CrashLoopBackOff，程式有錯', 'Pending，requests 太大', 'ImagePullBackOff，image 不存在', 'Succeeded，工作已完成'],
+        answer: 1,
+        explain: '3 個節點都沒有足夠的記憶體放下這個 Pod 的 requests，scheduler 排不進去，Pod 停在 Pending。調小 requests 或加大節點。',
+      },
+    ],
+    realWorld: 'kubectl logs <pod> --previous',
+  },
+  {
+    id: 'service',
+    order: 9,
+    area: 2,
+    title: 'Service：搭一座橋',
+    color: 'yellow',
+    partName: '導航儀',
+    blueprintFocus: ['svc', 'pod'],
+    story: [
+      '導航儀在河的對岸。黃皮克敏手牽手搭起一座橋，把訊號一路帶到紅皮克敏那裡。',
+      '這座橋就是 Service：Pod 換了一批，橋還在，流量照樣送得到。',
+    ],
+    teach: [
+      {
+        text: 'Pod 重建後 IP 會變。Service 給一組 Pod 一個固定的名稱與 IP，用 selector 比對 Pod 的 labels。',
+        yaml: 'apiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  type: ClusterIP\n  selector:\n    app: web\n  ports:\n  - port: 80\n    targetPort: 8080',
+      },
+      {
+        text: 'port 是 Service 自己開的 port；targetPort 是流量轉到 Pod 容器上的 port。',
+      },
+      {
+        text: 'type 有三種常見值：ClusterIP 只在叢集內可連；NodePort 在每個節點開 port；LoadBalancer 向雲端要外部 IP。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: 'Pod 的 labels 是 app: web。補上 selector，讓橋接到對的皮克敏。',
+        yaml: '# Pod labels -> app: web\napiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  type: ClusterIP\n  selector:\n    app: ___1___\n  ports:\n  - port: 80\n    targetPort: 8080',
+        chips: ['web', 'api', 'nginx'],
+        answer: ['web'],
+      },
+      {
+        type: 'connect',
+        prompt: '畫出關係：Service 把流量送到誰？誰負責管理 Pod？',
+        nodes: ['svc', 'pod', 'deploy'],
+        edges: [
+          { from: 'svc', to: 'pod', kind: 'ref' },
+          { from: 'deploy', to: 'pod', kind: 'own' },
+        ],
+        rules: [
+          { kind: 'equal', a: 'svc.selector.app', b: 'pod.labels.app', message: 'Service 的 selector 要和 Pod 的 labels 一致。' },
+        ],
+        ctx: { 'svc.selector.app': 'web', 'pod.labels.app': 'web' },
+      },
+      {
+        type: 'fill',
+        prompt: '容器聽 8080，其他 Pod 用 web:80 呼叫。補上兩個空格。',
+        yaml: 'apiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  selector:\n    app: web\n  ports:\n  - port: ___1___\n    ___2___: 8080',
+        chips: ['80', '8080', 'targetPort', 'containerPort', 'nodePort'],
+        answer: ['80', 'targetPort'],
+      },
+    ],
+    realWorld: 'kubectl get svc -o wide',
+  },
+];
+
+if (typeof module !== 'undefined') module.exports = { LEVELS };
+
+/* data/blueprint.js */
+// 太空船藍圖（spec §6）：Kubernetes 拓撲圖的節點、群組框與連線。
+// Group = { id, label, x, y, w, h, style:'dashed'|'soft'|'solid', parent?: string }
+// Node  = { id, abbr, label, x, y /* 中心點 */, group?: string, outside?: 'left'|'right',
+//           color:'red'|'yellow'|'blue'|'grey', unlockLevel: string /* levelId */,
+//           blurb: string, yaml: string /* ≤ 15 行 */, cmd: string }
+// 名稱畫在六角形下方；label 與 abbr 相同（不分大小寫）時不畫名稱。
+// Edge  = { from, to, kind:'own' /* 控制／擁有，實線 */ | 'ref' /* 流量或參照，虛線 */ }
+// 座標系：viewBox 0 0 720 1100（直式）。六角形半徑 32（寬 64），節點中心間距 ≥ 100（觸控圓 r=44 不重疊）。
+const BLUEPRINT = {
+  width: 720,
+  height: 1100,
+  groups: [
+    { id: 'cluster', label: 'cluster', x: 120, y: 20, w: 480, h: 1060, style: 'dashed' },
+    { id: 'ns-web', label: 'Namespace: web', x: 140, y: 140, w: 440, h: 840, style: 'soft', parent: 'cluster' },
+    { id: 'node-1', label: 'Node 1', x: 160, y: 350, w: 300, h: 150, style: 'solid', parent: 'ns-web' },
+    { id: 'node-2', label: 'Node 2', x: 160, y: 520, w: 300, h: 150, style: 'solid', parent: 'ns-web' },
+    { id: 'node-3', label: 'Node 3', x: 160, y: 690, w: 300, h: 150, style: 'solid', parent: 'ns-web' },
+  ],
+  // 只有一個 pod 節點（在 node-1）；node-2、node-3 由 renderBlueprint 畫無 id 的 ghost pod。
+  podSlots: ['node-2', 'node-3'],
+  nodes: [
+    {
+      id: 'internet', abbr: 'net', label: 'Internet', x: 60, y: 80, outside: 'left', color: 'grey',
+      unlockLevel: 'gateway',
+      blurb: '叢集外的使用者，流量從這裡進來，先到 Gateway。',
+      yaml: '# 叢集外部，沒有 YAML\n# 流量 → Gateway → HTTPRoute → Service → Pod',
+      cmd: 'curl http://web.example.com/',
+    },
+    {
+      id: 'helm', abbr: 'helm', label: 'Helm', x: 60, y: 290, outside: 'left', color: 'grey',
+      unlockLevel: 'helm',
+      blurb: '把一整包 YAML 打包成 chart，一個指令安裝或升級。',
+      yaml: '# Chart.yaml\napiVersion: v2\nname: web\nversion: 0.1.0\nappVersion: "1.0"',
+      cmd: 'helm install web ./web-chart -n web',
+    },
+    {
+      id: 'gw', abbr: 'gw', label: 'Gateway', x: 190, y: 80, group: 'cluster', color: 'blue',
+      unlockLevel: 'gateway',
+      blurb: '叢集的大門：對外開一個入口，接住外部流量。',
+      yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: Gateway\nmetadata:\n  name: web-gw\nspec:\n  gatewayClassName: example\n  listeners:\n  - name: http\n    protocol: HTTP\n    port: 80',
+      cmd: 'kubectl get gateway -A',
+    },
+    {
+      id: 'metrics', abbr: 'mtr', label: 'metrics-server', x: 530, y: 80, group: 'cluster', color: 'grey',
+      unlockLevel: 'metrics',
+      blurb: '收集每個 Pod 的 CPU 與記憶體用量，HPA 和 kubectl top 靠它。',
+      yaml: '# 通常用官方 manifest 安裝\n# kubectl apply -f components.yaml',
+      cmd: 'kubectl top pod -n web',
+    },
+    {
+      id: 'route', abbr: 'route', label: 'HTTPRoute', x: 300, y: 200, group: 'ns-web', color: 'blue',
+      unlockLevel: 'gateway',
+      blurb: '路由規則：哪個網址路徑要轉給哪個 Service。',
+      yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: web\nspec:\n  parentRefs:\n  - name: web-gw\n  rules:\n  - backendRefs:\n    - name: web\n      port: 80',
+      cmd: 'kubectl get httproute -n web',
+    },
+    {
+      id: 'svc', abbr: 'svc', label: 'Service', x: 200, y: 200, group: 'ns-web', color: 'blue',
+      unlockLevel: 'service',
+      blurb: '固定的門牌：用 selector 找到 Pod，Pod 換了也找得到。',
+      yaml: 'apiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  selector:\n    app: web\n  ports:\n  - port: 80\n    targetPort: 8080',
+      cmd: 'kubectl get svc,endpoints -n web',
+    },
+    {
+      id: 'hpa', abbr: 'hpa', label: 'HPA', x: 430, y: 200, group: 'ns-web', color: 'red',
+      unlockLevel: 'hpa',
+      blurb: '看 CPU 用量自動調整 Deployment 的 replicas。',
+      yaml: 'apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: web\nspec:\n  scaleTargetRef:\n    apiVersion: apps/v1\n    kind: Deployment\n    name: web\n  minReplicas: 2\n  maxReplicas: 6',
+      cmd: 'kubectl get hpa -n web',
+    },
+    {
+      id: 'ns', abbr: 'ns', label: 'Namespace', x: 530, y: 200, group: 'ns-web', color: 'grey',
+      unlockLevel: 'namespace',
+      blurb: '把叢集切成多個房間，名稱與權限在房間內各自獨立。',
+      yaml: 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: web',
+      cmd: 'kubectl get ns',
+    },
+    {
+      id: 'deploy', abbr: 'deploy', label: 'Deployment', x: 330, y: 290, group: 'ns-web', color: 'red',
+      unlockLevel: 'deployment',
+      blurb: '宣告「要幾個一樣的 Pod」，並負責滾動更新。',
+      yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n      containers: [{ name: web, image: nginx }]',
+      cmd: 'kubectl rollout status deploy/web -n web',
+    },
+    {
+      id: 'rs', abbr: 'rs', label: 'ReplicaSet', x: 430, y: 290, group: 'ns-web', color: 'red',
+      unlockLevel: 'deployment',
+      blurb: '確保 Pod 數量等於 replicas，少了就補。由 Deployment 建立。',
+      yaml: '# 通常不手寫，由 Deployment 自動建立\napiVersion: apps/v1\nkind: ReplicaSet\nmetadata:\n  name: web-7d9c\nspec:\n  replicas: 3',
+      cmd: 'kubectl get rs -n web',
+    },
+    {
+      id: 'sts', abbr: 'sts', label: 'StatefulSet', x: 530, y: 290, group: 'ns-web', color: 'red',
+      unlockLevel: 'statefulset',
+      blurb: '給有狀態的 Pod 固定名字與各自的儲存空間，例如資料庫。',
+      yaml: 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: db\nspec:\n  serviceName: db\n  replicas: 1\n  selector:\n    matchLabels:\n      app: db\n  template:\n    metadata:\n      labels:\n        app: db',
+      cmd: 'kubectl get sts -n web',
+    },
+    {
+      id: 'pod', abbr: 'pod', label: 'Pod', x: 330, y: 425, group: 'node-1', color: 'red',
+      unlockLevel: 'pod-basics',
+      blurb: '最小的執行單位：一個或多個容器一起住在同一個 Pod。',
+      yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n  labels:\n    app: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27',
+      cmd: 'kubectl get pod -n web -o wide',
+    },
+    {
+      id: 'cm', abbr: 'cm', label: 'ConfigMap', x: 530, y: 410, group: 'ns-web', color: 'yellow',
+      unlockLevel: 'configmap',
+      blurb: '一般設定值，用環境變數或檔案的方式給 Pod 讀。',
+      yaml: 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web-config\ndata:\n  LOG_LEVEL: info',
+      cmd: 'kubectl get cm web-config -n web -o yaml',
+    },
+    {
+      id: 'secret', abbr: 'secret', label: 'Secret', x: 530, y: 500, group: 'ns-web', color: 'yellow',
+      unlockLevel: 'secret',
+      blurb: '密碼、token 等敏感設定，用法和 ConfigMap 相同。',
+      yaml: 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: web-secret\ntype: Opaque\nstringData:\n  DB_PASSWORD: change-me',
+      cmd: 'kubectl get secret web-secret -n web',
+    },
+    {
+      id: 'pvc', abbr: 'pvc', label: 'PVC', x: 530, y: 600, group: 'ns-web', color: 'yellow',
+      unlockLevel: 'storage',
+      blurb: 'Pod 申請儲存空間的單子：要多大、什麼類型。',
+      yaml: 'apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: data\nspec:\n  accessModes: [ReadWriteOnce]\n  storageClassName: standard\n  resources:\n    requests:\n      storage: 1Gi',
+      cmd: 'kubectl get pvc -n web',
+    },
+    {
+      id: 'role', abbr: 'role', label: 'Role', x: 270, y: 920, group: 'ns-web', color: 'grey',
+      unlockLevel: 'rbac',
+      blurb: '一張權限清單：可以對哪些資源做哪些動作。',
+      yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  name: pod-reader\nrules:\n- apiGroups: [""]\n  resources: [pods]\n  verbs: [get, list]',
+      cmd: 'kubectl get role -n web',
+    },
+    {
+      id: 'rb', abbr: 'rb', label: 'RoleBinding', x: 370, y: 920, group: 'ns-web', color: 'grey',
+      unlockLevel: 'rbac',
+      blurb: '把 Role 綁給某個身分（例如 ServiceAccount）。',
+      yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: web-read\nsubjects:\n- kind: ServiceAccount\n  name: web\nroleRef:\n  kind: Role\n  name: pod-reader\n  apiGroup: rbac.authorization.k8s.io',
+      cmd: 'kubectl auth can-i list pods --as=system:serviceaccount:web:web -n web',
+    },
+    {
+      id: 'sa', abbr: 'sa', label: 'ServiceAccount', x: 470, y: 920, group: 'ns-web', color: 'grey',
+      unlockLevel: 'rbac',
+      blurb: 'Pod 的身分證，Pod 用它呼叫 Kubernetes API。',
+      yaml: 'apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: web',
+      cmd: 'kubectl get sa -n web',
+    },
+    {
+      id: 'pv', abbr: 'pv', label: 'PV', x: 530, y: 1025, group: 'cluster', color: 'yellow',
+      unlockLevel: 'storage',
+      blurb: '實際的一塊儲存空間，和 PVC 一對一綁定。',
+      yaml: 'apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: pv-data\nspec:\n  capacity:\n    storage: 1Gi\n  accessModes: [ReadWriteOnce]\n  storageClassName: standard',
+      cmd: 'kubectl get pv',
+    },
+    {
+      id: 'sc', abbr: 'sc', label: 'StorageClass', x: 660, y: 1025, outside: 'right', color: 'yellow',
+      unlockLevel: 'storage',
+      blurb: '儲存空間的型錄：PVC 指定它，系統自動建出 PV。',
+      yaml: 'apiVersion: storage.k8s.io/v1\nkind: StorageClass\nmetadata:\n  name: standard\nprovisioner: example.com/disk\nreclaimPolicy: Delete',
+      cmd: 'kubectl get storageclass',
+    },
+  ],
+  edges: [
+    { from: 'deploy', to: 'rs', kind: 'own' },
+    { from: 'rs', to: 'pod', kind: 'own' },
+    { from: 'sts', to: 'pod', kind: 'own' },
+    { from: 'pvc', to: 'pv', kind: 'own' },
+    { from: 'pv', to: 'pvc', kind: 'own' },
+    { from: 'sc', to: 'pv', kind: 'own' },
+    { from: 'hpa', to: 'deploy', kind: 'own' },
+    { from: 'internet', to: 'gw', kind: 'ref' },
+    { from: 'gw', to: 'route', kind: 'ref' },
+    { from: 'route', to: 'svc', kind: 'ref' },
+    { from: 'svc', to: 'pod', kind: 'ref' },
+    { from: 'cm', to: 'pod', kind: 'ref' },
+    { from: 'secret', to: 'pod', kind: 'ref' },
+    { from: 'sa', to: 'pod', kind: 'ref' },
+    { from: 'rb', to: 'role', kind: 'ref' },
+    { from: 'rb', to: 'sa', kind: 'ref' },
+  ],
+};
+
+if (typeof module !== 'undefined') module.exports = { BLUEPRINT };
+
+/* engine/validate.js */
+// 關卡驗證器：validateLevel(level) -> string[]（空陣列代表合法）
+// 不可 require 任何東西（瀏覽器環境沒有 require）。
+function validateLevel(level) {
+  const errs = [];
+  const id = level && level.id;
+  const err = (m) => errs.push('[' + id + '] ' + m);
+  if (!level || typeof level !== 'object') return ['level is not an object'];
+
+  const isStr = (v) => typeof v === 'string' && v.length > 0;
+  const lines = (s) => s.split('\n').length;
+  const len = (s) => [...s].length;
+
+  if (!isStr(level.id)) err('id missing');
+  if (!Number.isInteger(level.order)) err('order must be integer');
+  if (![1, 2, 3, 4, 5].includes(level.area)) err('area must be 1..5');
+  if (!isStr(level.title)) err('title missing');
+  if (!['red', 'yellow', 'blue'].includes(level.color)) err('color must be red|yellow|blue');
+  if (!isStr(level.partName)) err('partName missing');
+  if (!Array.isArray(level.blueprintFocus) || !level.blueprintFocus.every(isStr)) err('blueprintFocus must be string[]');
+  if (!isStr(level.realWorld)) err('realWorld missing');
+
+  if (!Array.isArray(level.story)) err('story must be array');
+  else level.story.forEach((s, i) => {
+    if (!isStr(s)) err('story[' + i + '] must be string');
+    else if (len(s) > 80) err('story[' + i + '] exceeds 80 chars');
+  });
+
+  if (!Array.isArray(level.teach)) err('teach must be array');
+  else level.teach.forEach((c, i) => {
+    if (!c || !isStr(c.text)) return err('teach[' + i + '].text missing');
+    if (len(c.text) > 80) err('teach[' + i + '].text exceeds 80 chars');
+    if (c.yaml !== undefined) {
+      if (typeof c.yaml !== 'string') err('teach[' + i + '].yaml must be string');
+      else if (lines(c.yaml) > 15) err('teach[' + i + '].yaml exceeds 15 lines');
+    }
+  });
+
+  if (!Array.isArray(level.tasks) || level.tasks.length < 1 || level.tasks.length > 3) {
+    err('tasks must have 1..3 items');
+  } else {
+    level.tasks.forEach((t, i) => {
+      const e = (m) => err('tasks[' + i + '] ' + m);
+      if (!t || !isStr(t.prompt)) return e('prompt missing');
+      if (t.type === 'fill') {
+        if (!isStr(t.yaml)) return e('yaml missing');
+        if (lines(t.yaml) > 15) e('yaml exceeds 15 lines');
+        if (!Array.isArray(t.chips) || !Array.isArray(t.answer)) return e('chips/answer must be arrays');
+        const blanks = new Set((t.yaml.match(/___\d+___/g) || []));
+        if (blanks.size !== t.answer.length) e('blank count ' + blanks.size + ' != answer count ' + t.answer.length);
+        t.answer.forEach((a) => { if (!t.chips.includes(a)) e('answer not in chips: ' + a); });
+      } else if (t.type === 'order') {
+        if (!Array.isArray(t.items) || !Array.isArray(t.answer)) return e('items/answer must be arrays');
+        const n = t.items.length;
+        const sorted = [...t.answer].sort((a, b) => a - b);
+        if (sorted.length !== n || !sorted.every((v, k) => v === k)) e('answer is not a permutation of items indexes');
+      } else if (t.type === 'diagnose') {
+        if (!isStr(t.output)) e('output missing');
+        if (!isStr(t.explain)) e('explain missing');
+        if (!Array.isArray(t.options)) return e('options must be array');
+        if (!Number.isInteger(t.answer) || t.answer < 0 || t.answer >= t.options.length) e('answer out of options range');
+      } else if (t.type === 'connect') {
+        if (!Array.isArray(t.nodes) || !Array.isArray(t.edges)) return e('nodes/edges must be arrays');
+        t.edges.forEach((ed) => {
+          if (!t.nodes.includes(ed.from) || !t.nodes.includes(ed.to)) e('edge endpoint not in nodes: ' + ed.from + '->' + ed.to);
+          if (ed.kind !== 'own' && ed.kind !== 'ref') e('edge kind must be own|ref');
+        });
+        (t.rules || []).forEach((r) => {
+          if (r.kind !== 'equal' || !isStr(r.a) || !isStr(r.b) || !isStr(r.message)) e('invalid rule');
+        });
+      } else {
+        e('unknown type ' + (t && t.type));
+      }
+    });
+  }
+  return errs;
+}
+
+if (typeof module !== 'undefined') module.exports = { validateLevel };
+
+/* engine/interactions.js */
+// 互動判題引擎：純函式，不修改輸入。
+
+function applyChip(filled, slotIndex, chip) {
+  const next = filled.slice();
+  next[slotIndex] = chip;
+  return next;
+}
+
+function checkFill(task, filled) {
+  const wrong = [];
+  task.answer.forEach((ans, i) => {
+    if (filled[i] !== ans) wrong.push(i);
+  });
+  return { ok: wrong.length === 0, wrong };
+}
+
+function checkOrder(task, order) {
+  const wrong = [];
+  task.answer.forEach((ans, i) => {
+    if (order[i] !== ans) wrong.push(i);
+  });
+  return { ok: wrong.length === 0, wrong };
+}
+
+function checkDiagnose(task, choice) {
+  return { ok: choice === task.answer, explain: task.explain };
+}
+
+function checkConnect(task, edges, ctx) {
+  const context = ctx || {};
+  const key = (e) => e.from + '\u0000' + e.to;
+  const expected = new Set(task.edges.map(key));
+  const given = new Set();
+  const extra = [];
+  edges.forEach((e) => {
+    if (e.from === e.to || !expected.has(key(e))) {
+      extra.push({ from: e.from, to: e.to });
+    } else {
+      given.add(key(e));
+    }
+  });
+  const missing = task.edges.filter((e) => !given.has(key(e))).map((e) => ({ ...e }));
+  const ruleErrors = [];
+  (task.rules || []).forEach((rule) => {
+    if (rule.kind === 'equal') {
+      const a = context[rule.a];
+      const b = context[rule.b];
+      if (a === undefined || b === undefined || a !== b) ruleErrors.push(rule.message);
+    }
+  });
+  return {
+    ok: missing.length === 0 && extra.length === 0 && ruleErrors.length === 0,
+    missing,
+    extra,
+    ruleErrors,
+  };
+}
+
+function starsFor(wrong) {
+  if (wrong === 0) return 3;
+  if (wrong <= 2) return 2;
+  return 1;
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { applyChip, checkFill, checkOrder, checkDiagnose, checkConnect, starsFor };
+}
+
+/* engine/save.js */
+// 存檔：createSave(storage) 與 unlockedCount(save, levels)
+// 不可 require 任何東西（瀏覽器環境沒有 require）。
+const SAVE_KEY = 'k8s-pikmin';
+
+function defaultSave() {
+  return { version: 1, stars: {}, lastLevel: null };
+}
+
+function createSave(storage) {
+  let state = defaultSave();
+
+  function readStorage() {
+    try {
+      const raw = storage.getItem(SAVE_KEY);
+      if (raw != null) {
+        const d = JSON.parse(raw);
+        if (d && d.version === 1 && d.stars && typeof d.stars === 'object' && !Array.isArray(d.stars)) {
+          state = {
+            version: 1,
+            stars: d.stars,
+            lastLevel: typeof d.lastLevel === 'string' ? d.lastLevel : null,
+          };
+        }
+      }
+    } catch (e) {
+      // 讀取失敗：保留目前記憶體狀態
+    }
+  }
+
+  // 只在建立時讀一次 storage；之後 load() 回傳記憶體狀態
+  function load() {
+    return state;
+  }
+
+  function persist() {
+    try {
+      storage.setItem(SAVE_KEY, JSON.stringify(state));
+    } catch (e) {
+      // 寫入失敗：保留記憶體狀態
+    }
+    return state;
+  }
+
+  function recordStars(levelId, stars) {
+    const prev = state.stars[levelId] || 0;
+    if (stars > prev) state.stars[levelId] = stars;
+    return persist();
+  }
+
+  function setLastLevel(levelId) {
+    state.lastLevel = levelId;
+    return persist();
+  }
+
+  function reset() {
+    state = defaultSave();
+    try {
+      storage.removeItem(SAVE_KEY);
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  readStorage();
+  return { load, recordStars, setLastLevel, reset };
+}
+
+function unlockedCount(save, levels) {
+  const sorted = levels.slice().sort((a, b) => a.order - b.order);
+  let n = 0;
+  for (const l of sorted) {
+    if ((save.stars[l.id] || 0) >= 1) n++;
+    else break;
+  }
+  return Math.min(n + 1, levels.length);
+}
+
+if (typeof module !== 'undefined') module.exports = { createSave, unlockedCount };
+
+/* engine/blueprint.js */
+// 藍圖 SVG 產生（純字串，node 可測）與手機平移縮放（純 DOM）。
+// 本檔載入時不執行任何 DOM 操作。
+
+const BP_HEX_R = 32; // 平頂六角形外接圓半徑：寬 64、高約 55
+const BP_HIT_R = 44; // 透明觸控圓半徑；完整版初始 2 倍縮放時約 44px
+const BP_INITIAL_W = 360; // 完整版初始 viewBox 寬度（2 倍縮放，置於上方中央）
+
+function bpEsc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function bpHexPoints(cx, cy, r) {
+  const pts = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI / 3) * i;
+    pts.push((cx + r * Math.cos(a)).toFixed(1) + ',' + (cy + r * Math.sin(a)).toFixed(1));
+  }
+  return pts.join(' ');
+}
+
+function bpPikminImage(cx, cy, href) {
+  // 24×24 皮克敏放在 pod 六角形左側
+  return '<image class="pikmin pixel" href="' + bpEsc(href) + '" x="' + (cx - BP_HEX_R - 32) +
+    '" y="' + (cy - 12) + '" width="24" height="24"/>';
+}
+
+// 節點名稱：畫在六角形下方。名稱與縮寫相同時不畫（避免重複，也避免被連線穿過）。
+function bpLabel(n) {
+  if (String(n.label).toLowerCase() === String(n.abbr).toLowerCase()) return '';
+  return '<text class="label" x="' + n.x + '" y="' + (n.y + BP_HEX_R + 14) + '">' + bpEsc(n.label) + '</text>';
+}
+
+// renderBlueprint(bp, { unlocked: Set<levelId>, focus?: string[], assets?: { pikmin?: string }, mini?: boolean }) -> SVG 字串
+function renderBlueprint(bp, opts) {
+  const o = opts || {};
+  const unlocked = o.unlocked || new Set();
+  const focus = new Set(o.focus || []);
+  const mini = !!o.mini;
+  const pikmin = o.assets && o.assets.pikmin;
+  const nodes = new Map(bp.nodes.map((n) => [n.id, n]));
+  const isOpen = (n) => !!n && unlocked.has(n.unlockLevel);
+  const out = [];
+
+  // mini：整張圖。完整版：寬 360 的 2 倍縮放視窗，置於上方中央，其餘靠 attachPanZoom 平移。
+  const vbW = mini ? bp.width : Math.min(BP_INITIAL_W, bp.width);
+  const vbH = mini ? bp.height : Math.round(bp.height * vbW / bp.width);
+  const vbX = mini ? 0 : (bp.width - vbW) / 2;
+  out.push('<svg xmlns="http://www.w3.org/2000/svg" class="blueprint' + (mini ? ' mini' : '') +
+    '" viewBox="' + vbX + ' 0 ' + vbW + ' ' + vbH + '" preserveAspectRatio="xMidYMin meet">');
+  out.push('<defs>' +
+    ['own', 'ref', 'focus', 'locked'].map((k) =>
+      '<marker id="bp-arrow-' + k + '" class="arrow-' + k + '" viewBox="0 0 10 10" refX="9" refY="5"' +
+      ' markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>'
+    ).join('') + '</defs>');
+
+  // 群組框：cluster ⊃ namespace ⊃ Node
+  for (const g of bp.groups) {
+    out.push('<g class="group ' + bpEsc(g.style) + '" data-group="' + bpEsc(g.id) + '">' +
+      '<rect x="' + g.x + '" y="' + g.y + '" width="' + g.w + '" height="' + g.h + '" rx="12"/>' +
+      (mini ? '' : '<text class="group-label" x="' + (g.x + 8) + '" y="' + (g.y + 18) + '">' + bpEsc(g.label) + '</text>') +
+      '</g>');
+  }
+
+  // 連線：own 實線、ref 虛線；端點縮到六角形邊緣
+  for (const e of bp.edges) {
+    const a = nodes.get(e.from);
+    const b = nodes.get(e.to);
+    if (!a || !b) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const t = (BP_HEX_R + 2) / len;
+    const isFocus = focus.has(e.from) || focus.has(e.to);
+    const isLocked = !isOpen(a) || !isOpen(b);
+    const cls = ['edge', e.kind];
+    if (isLocked) cls.push('locked');
+    if (isFocus) cls.push('focus');
+    const marker = isFocus ? 'focus' : isLocked ? 'locked' : e.kind;
+    out.push('<line class="' + cls.join(' ') + '" data-edge="' + bpEsc(e.from + '-' + e.to) + '"' +
+      ' x1="' + (a.x + dx * t).toFixed(1) + '" y1="' + (a.y + dy * t).toFixed(1) + '"' +
+      ' x2="' + (b.x - dx * t).toFixed(1) + '" y2="' + (b.y - dy * t).toFixed(1) + '"' +
+      ' marker-end="url(#bp-arrow-' + marker + ')"/>');
+  }
+
+  // ghost pod：其他 Node 框內的 pod 複本（無 data-node，不可點）
+  const pod = nodes.get('pod');
+  if (pod) {
+    const home = bp.groups.find((g) => g.id === pod.group);
+    for (const gid of bp.podSlots || []) {
+      const g = bp.groups.find((x) => x.id === gid);
+      if (!g || !home) continue;
+      const cx = pod.x - home.x + g.x;
+      const cy = pod.y - home.y + g.y;
+      const cls = 'ghost-pod' + (isOpen(pod) ? '' : ' locked');
+      out.push('<g class="' + cls + '" data-color="' + bpEsc(pod.color) + '" style="pointer-events:none">' +
+        '<polygon points="' + bpHexPoints(cx, cy, BP_HEX_R) + '"/>' +
+        (pikmin ? bpPikminImage(cx, cy, pikmin) : '') +
+        (mini ? '' : '<text class="abbr" x="' + cx + '" y="' + (cy + 5) + '">pod</text>') +
+        '</g>');
+    }
+  }
+
+  // 節點：六角形 + 縮寫 + 名稱
+  for (const n of bp.nodes) {
+    const open = isOpen(n);
+    const cls = ['node'];
+    if (!open) cls.push('locked');
+    if (focus.has(n.id)) cls.push('focus');
+    out.push('<g class="' + cls.join(' ') + '" data-node="' + bpEsc(n.id) + '" data-color="' + bpEsc(n.color) + '"' +
+      (open ? '' : ' style="pointer-events:none"') + '>' +
+      '<polygon points="' + bpHexPoints(n.x, n.y, BP_HEX_R) + '"/>' +
+      (n.id === 'pod' && pikmin ? bpPikminImage(n.x, n.y, pikmin) : '') +
+      (mini ? '' :
+        '<circle class="hit" cx="' + n.x + '" cy="' + n.y + '" r="' + BP_HIT_R + '" fill="transparent"/>' +
+        '<text class="abbr" x="' + n.x + '" y="' + (n.y + 5) + '">' + bpEsc(n.abbr) + '</text>' +
+        bpLabel(n)) +
+      '</g>');
+  }
+
+  out.push('</svg>');
+  return out.join('');
+}
+
+// attachPanZoom(svgEl) -> { reset() }：單指平移、雙指縮放（調整 viewBox）。只在瀏覽器呼叫。
+// reset() 回到 svgEl 掛上時的 viewBox（完整版即 2 倍縮放的初始視窗）。
+function attachPanZoom(svgEl) {
+  const vb0 = svgEl.getAttribute('viewBox').split(/[\s,]+/).map(Number);
+  const W = vb0[2];
+  const H = vb0[3];
+  let vb = vb0.slice();
+  const pointers = new Map();
+  let last = null; // { cx, cy, dist }
+
+  const apply = () => svgEl.setAttribute('viewBox', vb.map((v) => v.toFixed(1)).join(' '));
+  // 螢幕像素 → SVG 單位比例
+  const unitsPerPx = () => {
+    const r = svgEl.getBoundingClientRect();
+    return r.width > 0 ? Math.max(vb[2] / r.width, vb[3] / r.height) : 1;
+  };
+  const toSvg = (clientX, clientY) => {
+    const r = svgEl.getBoundingClientRect();
+    const k = unitsPerPx();
+    // preserveAspectRatio xMidYMin meet：水平置中、垂直靠上
+    const offX = (r.width - vb[2] / k) / 2;
+    return [vb[0] + (clientX - r.left - offX) * k, vb[1] + (clientY - r.top) * k];
+  };
+  const snapshot = () => {
+    const ps = Array.from(pointers.values());
+    if (ps.length === 0) return null;
+    if (ps.length === 1) return { cx: ps[0].x, cy: ps[0].y, dist: 0 };
+    const [p, q] = ps;
+    return { cx: (p.x + q.x) / 2, cy: (p.y + q.y) / 2, dist: Math.hypot(p.x - q.x, p.y - q.y) };
+  };
+
+  const onDown = (ev) => {
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    last = snapshot();
+  };
+  const onMove = (ev) => {
+    if (!pointers.has(ev.pointerId)) return;
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    const cur = snapshot();
+    if (!cur || !last) { last = cur; return; }
+    const k = unitsPerPx();
+    // 平移：中心點位移
+    vb[0] -= (cur.cx - last.cx) * k;
+    vb[1] -= (cur.cy - last.cy) * k;
+    // 縮放：以雙指中心為錨點
+    if (pointers.size >= 2 && last.dist > 0 && cur.dist > 0) {
+      const s = last.dist / cur.dist;
+      const nw = Math.min(W * 2, Math.max(W / 6, vb[2] * s));
+      const f = nw / vb[2];
+      const [ax, ay] = toSvg(cur.cx, cur.cy);
+      vb = [ax - (ax - vb[0]) * f, ay - (ay - vb[1]) * f, vb[2] * f, vb[3] * f];
+    }
+    apply();
+    last = cur;
+  };
+  const onUp = (ev) => {
+    pointers.delete(ev.pointerId);
+    last = snapshot();
+  };
+
+  svgEl.style.touchAction = 'none';
+  svgEl.addEventListener('pointerdown', onDown);
+  svgEl.addEventListener('pointermove', onMove);
+  svgEl.addEventListener('pointerup', onUp);
+  svgEl.addEventListener('pointercancel', onUp);
+  svgEl.addEventListener('pointerleave', onUp);
+
+  return {
+    reset() {
+      vb = vb0.slice();
+      pointers.clear();
+      last = null;
+      apply();
+    },
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { renderBlueprint, attachPanZoom };
+
+/* engine/sprites.js */
+// sprite 動畫播放器：frameAt / spriteStyle / mountSprite
+// 不可 require 任何東西；載入時不碰 DOM/window。
+const SHEET_DEFAULT = { w: 512, h: 136 };
+
+function frameAt(manifest, name, state, tMs) {
+  const sp = manifest[name];
+  if (!sp) throw new Error('unknown sprite: ' + name);
+  const st = sp.states[state] || sp.states.idle;
+  if (!st) throw new Error('sprite ' + name + ' has no state "' + state + '" and no idle');
+  const idx = Math.floor((tMs * sp.fps) / 1000) % st.frames;
+  return { x: st.x + idx * sp.w, y: st.y, w: sp.w, h: sp.h };
+}
+
+function spriteStyle(frame, scale, sheet) {
+  const s = sheet || SHEET_DEFAULT;
+  return 'width:' + frame.w * scale + 'px;height:' + frame.h * scale + 'px;' +
+    'background-image:var(--sprite-sheet);background-repeat:no-repeat;' +
+    'background-position:-' + frame.x * scale + 'px -' + frame.y * scale + 'px;' +
+    'background-size:' + s.w * scale + 'px ' + s.h * scale + 'px;';
+}
+
+function mountSprite(el, manifest, name, state, scale, sheet) {
+  const sh = sheet ||
+    (typeof window !== 'undefined' && window.ASSETS && window.ASSETS.sprites && window.ASSETS.sprites.sheet) ||
+    SHEET_DEFAULT;
+  const hasRaf = typeof requestAnimationFrame === 'function';
+  let cur = state;
+  let stopped = false;
+  let start = null;
+  let rafId = null;
+
+  function render(t) {
+    el.style.cssText = spriteStyle(frameAt(manifest, name, cur, t), scale, sh);
+  }
+  function tick(now) {
+    if (stopped) return;
+    if (start === null) start = now;
+    render(now - start);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  if (hasRaf) rafId = requestAnimationFrame(tick);
+  else render(0);
+
+  return {
+    setState(s) {
+      cur = s;
+      start = null;
+      if (!hasRaf) render(0);
+    },
+    stop() {
+      stopped = true;
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+    },
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { frameAt, spriteStyle, mountSprite, SHEET_DEFAULT };
+
+/* engine/flow.js */
+// 遊戲流程 reducer：純函式，不修改輸入。不可 require 任何東西（瀏覽器環境沒有 require）。
+
+function initialState(levels, save) {
+  return { screen: 'home', levelId: null, phase: 'story', cardIndex: 0, taskIndex: 0, wrong: 0, taskState: {}, returnScreen: null };
+}
+
+function freshTaskState(task) {
+  switch (task.type) {
+    case 'fill': return { filled: Array(task.answer.length).fill(null), selectedSlot: 0, feedback: null };
+    case 'order': return { sequence: [], feedback: null };
+    case 'diagnose': return { choice: null, feedback: null };
+    case 'connect': return { from: null, edges: [], feedback: null };
+    default: return {};
+  }
+}
+
+function reduce(state, action, ctx) {
+  const levels = ctx.levels;
+  const check = ctx.check;
+  const level = state.levelId ? levels.find((l) => l.id === state.levelId) : null;
+  const task = level && state.phase === 'task' ? level.tasks[state.taskIndex] : null;
+  const ts = state.taskState;
+  const withTs = (patch) => ({ ...state, taskState: { ...ts, ...patch } });
+
+  switch (action.type) {
+    case 'START_LEVEL':
+      return { ...state, screen: 'level', levelId: action.levelId, phase: 'story', cardIndex: 0, taskIndex: 0, wrong: 0, taskState: {}, returnScreen: null };
+    case 'NEXT_CARD': {
+      if (!level) return state;
+      if (state.phase === 'story') {
+        if (state.cardIndex + 1 < level.story.length) return { ...state, cardIndex: state.cardIndex + 1 };
+        return { ...state, phase: 'teach', cardIndex: 0 };
+      }
+      if (state.phase === 'teach') {
+        if (state.cardIndex + 1 < level.teach.length) return { ...state, cardIndex: state.cardIndex + 1 };
+        return { ...state, phase: 'task', cardIndex: 0, taskIndex: 0, taskState: freshTaskState(level.tasks[0]) };
+      }
+      return state;
+    }
+    case 'CHIP':
+      if (!task || task.type !== 'fill') return state;
+      return withTs({ filled: check.applyChip(ts.filled, action.slot, action.chip), feedback: null });
+    case 'PICK_ORDER': {
+      if (!task || task.type !== 'order') return state;
+      const seq = ts.sequence.includes(action.index)
+        ? ts.sequence.filter((i) => i !== action.index)
+        : ts.sequence.concat(action.index);
+      return withTs({ sequence: seq, feedback: null });
+    }
+    case 'PICK_OPTION':
+      if (!task || task.type !== 'diagnose') return state;
+      return withTs({ choice: action.index, feedback: null });
+    case 'PICK_NODE': {
+      if (!task || task.type !== 'connect') return state;
+      if (ts.from === null) return withTs({ from: action.id, feedback: null });
+      if (action.id === ts.from) return state;
+      const dup = ts.edges.some((e) => e.from === ts.from && e.to === action.id);
+      const edges = dup ? ts.edges : ts.edges.concat({ from: ts.from, to: action.id });
+      return withTs({ from: null, edges, feedback: null });
+    }
+    case 'CLEAR_EDGES':
+      if (!task || task.type !== 'connect') return state;
+      return withTs({ edges: [], from: null, feedback: null });
+    case 'SUBMIT': {
+      if (!task) return state;
+      let result;
+      if (task.type === 'fill') result = check.checkFill(task, ts.filled);
+      else if (task.type === 'order') result = ts.sequence.length < task.answer.length ? { ok: false, wrong: [] } : check.checkOrder(task, ts.sequence);
+      else if (task.type === 'diagnose') result = ts.choice === null ? { ok: false, explain: task.explain } : check.checkDiagnose(task, ts.choice);
+      else result = check.checkConnect(task, ts.edges, task.ctx || {});
+      if (!result.ok) return { ...state, wrong: state.wrong + 1, taskState: { ...ts, feedback: { ok: false, ...result } } };
+      const next = state.taskIndex + 1;
+      if (next >= level.tasks.length) return { ...state, screen: 'result' };
+      return { ...state, taskIndex: next, taskState: freshTaskState(level.tasks[next]) };
+    }
+    case 'OPEN_BLUEPRINT':
+      return { ...state, returnScreen: state.screen, screen: 'blueprint' };
+    case 'CLOSE_BLUEPRINT':
+      return { ...state, screen: state.returnScreen || 'home', returnScreen: null };
+    case 'GO_HOME':
+      return { ...state, screen: 'home', levelId: null, phase: 'story', cardIndex: 0, taskIndex: 0, wrong: 0, taskState: {}, returnScreen: null };
+    default:
+      return state;
+  }
+}
+
+if (typeof module !== 'undefined') module.exports = { initialState, reduce };
+
+/* engine/game.js */
+// DOM 接線：讀 LEVELS / BLUEPRINT / window.ASSETS，dispatch 後全量重繪 #app。
+// 只在瀏覽器執行；其他引擎檔以全域函式提供（瀏覽器環境沒有 require）。
+(function () {
+  if (typeof document === 'undefined') return;
+
+  const app = document.getElementById('app');
+  const ASSETS = window.ASSETS || { sprites: { manifest: {}, dataUri: '' }, backgrounds: {} };
+  const MANIFEST = ASSETS.sprites.manifest || {};
+  const TOTAL_PARTS = 30;
+  const CHECK = { applyChip, checkFill, checkOrder, checkDiagnose, checkConnect };
+  const SORTED = LEVELS.slice().sort((a, b) => a.order - b.order);
+  const NODE_BY_ID = new Map(BLUEPRINT.nodes.map((n) => [n.id, n]));
+  const STAR_FLOWER = ['flower_leaf', 'flower_bud', 'flower_bloom'];
+
+  let storage = null;
+  try { storage = window.localStorage; } catch (e) { storage = null; }
+  const save = createSave(storage);
+
+  let state = initialState(LEVELS, save.load());
+  let sprites = []; // mountSprite 回傳的 handle，重繪前全部 stop
+  let panZoom = null;
+  let ui = { taskKey: null, slot: 0 }; // fill 題目前選取的空格（reducer 無此 action，留在 UI 端）
+
+  if (ASSETS.sprites.dataUri) app.style.setProperty('--sprite-sheet', 'url("' + ASSETS.sprites.dataUri + '")');
+
+  // ---------- 小工具 ----------
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const levelById = (id) => LEVELS.find((l) => l.id === id);
+  const starsOf = (id) => save.load().stars[id] || 0;
+  const unlockedSet = () => new Set(Object.keys(save.load().stars).filter((id) => starsOf(id) >= 1));
+  const hasSprite = (name) => !!MANIFEST[name];
+  // 靜態 sprite（不動畫）：直接內嵌 style
+  function staticSprite(name, scale, frameIndex) {
+    if (!hasSprite(name)) return '';
+    const f = frameAt(MANIFEST, name, 'idle', 0);
+    const frame = { ...f, x: f.x + (frameIndex || 0) * f.w };
+    return '<span class="sprite pixel" style="' + spriteStyle(frame, scale) + '"></span>';
+  }
+  // 動畫 sprite：先放佔位元素，render 後 mountSprite（位置由外層 wrapper 決定）
+  const animSprite = (name, state, scale) =>
+    hasSprite(name) ? '<span class="sprite-wrap"><span class="pixel" data-sprite="' + name + '" data-state="' + state + '" data-scale="' + scale + '"></span></span>' : '';
+  const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
+  const btn = (action, label, extra, cls) => '<button class="btn ' + (cls || '') + '" data-action="' + action + '" ' + (extra || '') + '>' + label + '</button>';
+
+  // ---------- 畫面 ----------
+  function renderHome() {
+    const s = save.load();
+    const parts = LEVELS.filter((l) => starsOf(l.id) >= 1).length;
+    const open = unlockedCount(s, LEVELS);
+    const items = SORTED.map((l, i) => {
+      const locked = i >= open;
+      const st = starsOf(l.id);
+      return '<li><button class="level-item' + (locked ? ' locked' : '') + '" data-action="start" data-level="' + esc(l.id) + '"' + (locked ? ' disabled' : '') + '>' +
+        '<span class="lv-dot" data-color="' + esc(l.color) + '"></span>' +
+        '<span class="lv-name">第 ' + l.order + ' 關　' + esc(l.title) + '</span>' +
+        '<span class="lv-stars">' + (st ? staticSprite(STAR_FLOWER[st - 1], 2) : '') + (locked ? '未解鎖' : starText(st)) + '</span>' +
+        '</button></li>';
+    }).join('');
+    return '<header class="home-head"><h1>皮克敏 × Kubernetes</h1>' +
+      '<p class="stats"><span>零件 ' + parts + '/' + TOTAL_PARTS + '</span><span>第 ' + open + ' 天</span></p></header>' +
+      '<ul class="level-list">' + items + '</ul>' +
+      '<p class="note">其餘關卡尚未開放</p>' +
+      '<div class="row">' + btn('blueprint', '藍圖') + btn('reset', '重置進度', '', 'btn-ghost') + '</div>';
+  }
+
+  function renderCard(level) {
+    if (state.phase === 'story') {
+      const last = state.cardIndex + 1 >= level.story.length;
+      return '<section class="card"><p>' + esc(level.story[state.cardIndex]) + '</p>' + btn('next', last ? '開始學習' : '下一步') + '</section>';
+    }
+    const card = level.teach[state.cardIndex];
+    const last = state.cardIndex + 1 >= level.teach.length;
+    return '<section class="card"><p>' + esc(card.text) + '</p>' + (card.yaml ? '<pre>' + esc(card.yaml) + '</pre>' : '') +
+      btn('next', last ? '開始任務' : '下一步') + '</section>';
+  }
+
+  function renderFill(task, ts) {
+    const wrong = new Set((ts.feedback && ts.feedback.wrong) || []);
+    const yaml = task.yaml.split(/___(\d+)___/).map((part, i) => {
+      if (i % 2 === 0) return esc(part);
+      const slot = Number(part) - 1;
+      const cls = ['slot'];
+      if (slot === ui.slot) cls.push('selected');
+      if (wrong.has(slot)) cls.push('wrong');
+      return '<button class="' + cls.join(' ') + '" data-action="slot" data-slot="' + slot + '">' + esc(ts.filled[slot] || '＿' + part + '＿') + '</button>';
+    }).join('');
+    const chips = task.chips.map((c, i) => '<button class="chip" data-action="chip" data-index="' + i + '">' + esc(c) + '</button>').join('');
+    return '<pre class="fill">' + yaml + '</pre><div class="chips">' + chips + '</div>';
+  }
+
+  function renderOrder(task, ts) {
+    const wrong = new Set((ts.feedback && ts.feedback.wrong) || []);
+    const seq = ts.sequence.map((idx, pos) => '<li class="' + (wrong.has(pos) ? 'wrong' : '') + '">' + esc(task.items[idx]) + '</li>').join('');
+    const items = task.items.map((it, i) => {
+      const pos = ts.sequence.indexOf(i);
+      return '<button class="order-item' + (pos >= 0 ? ' picked' : '') + '" data-action="order" data-index="' + i + '">' +
+        (pos >= 0 ? '<b>' + (pos + 1) + '</b> ' : '') + esc(it) + '</button>';
+    }).join('');
+    return '<div class="order-items">' + items + '</div><ol class="sequence">' + (seq || '<li class="hint">依序點選上方卡片；再點一次可取消</li>') + '</ol>';
+  }
+
+  function renderDiagnose(task, ts) {
+    const opts = task.options.map((o, i) => '<button class="option' + (ts.choice === i ? ' picked' : '') + '" data-action="option" data-index="' + i + '">' + esc(o) + '</button>').join('');
+    return '<pre>' + esc(task.output) + '</pre><div class="options">' + opts + '</div>';
+  }
+
+  function renderConnect(task, ts) {
+    const unlocked = unlockedSet();
+    task.nodes.forEach((id) => NODE_BY_ID.has(id) && unlocked.add(NODE_BY_ID.get(id).unlockLevel));
+    // 局部視窗：只框住本題節點
+    const pts = task.nodes.map((id) => NODE_BY_ID.get(id)).filter(Boolean);
+    const xs = pts.map((n) => n.x), ys = pts.map((n) => n.y), pad = 70;
+    const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad;
+    const vb = x0 + ' ' + y0 + ' ' + (Math.max(...xs) + pad - x0) + ' ' + (Math.max(...ys) + pad - y0);
+    const svg = renderBlueprint(BLUEPRINT, { unlocked, focus: task.nodes }).replace(/viewBox="[^"]*"/, 'viewBox="' + vb + '"');
+    const label = (id) => esc((NODE_BY_ID.get(id) || { label: id }).label);
+    const edges = ts.edges.map((e) => '<li>' + label(e.from) + ' → ' + label(e.to) + '</li>').join('');
+    return '<div class="connect-bp" data-from="' + esc(ts.from || '') + '">' + svg + '</div>' +
+      '<p class="hint">' + (ts.from ? '起點：' + label(ts.from) + '，再點終點' : '先點起點，再點終點') + '</p>' +
+      '<ul class="edges">' + (edges || '<li class="hint">尚未連線</li>') + '</ul>' + btn('clear', '清除', '', 'btn-ghost');
+  }
+
+  function renderFeedback(task, fb) {
+    if (!fb || fb.ok) return '';
+    const lines = [];
+    const label = (id) => (NODE_BY_ID.get(id) || { label: id }).label;
+    if (task.type === 'fill') lines.push('紅色的空格不對，再想想。');
+    if (task.type === 'order') lines.push(fb.wrong && fb.wrong.length ? '紅色的步驟順序不對。' : '還沒排完所有步驟。');
+    if (task.type === 'diagnose') lines.push(fb.explain || '請先選一個答案。');
+    if (task.type === 'connect') {
+      (fb.missing || []).forEach((e) => lines.push('少了：' + label(e.from) + ' → ' + label(e.to)));
+      (fb.extra || []).forEach((e) => lines.push('多了：' + label(e.from) + ' → ' + label(e.to)));
+      (fb.ruleErrors || []).forEach((m) => lines.push(m));
+    }
+    return '<div class="feedback">' + animSprite('bulborb', 'bite', 2) + '<div>' + lines.map((l) => '<p>' + esc(l) + '</p>').join('') + '</div></div>';
+  }
+
+  function renderLevel() {
+    const level = levelById(state.levelId);
+    const mini = '<button class="mini-bp" data-action="blueprint" aria-label="開啟藍圖">' +
+      renderBlueprint(BLUEPRINT, { unlocked: unlockedSet(), focus: level.blueprintFocus, mini: true }) + '</button>';
+    const head = '<header class="level-head">' + mini + '<div><p class="dim">第 ' + level.order + ' 關</p><h2>' + esc(level.title) + '</h2>' +
+      '<p class="dim">' + (state.phase === 'task' ? '任務 ' + (state.taskIndex + 1) + '/' + level.tasks.length : '') + '</p></div>' +
+      btn('home', '離開', '', 'btn-ghost') + '</header>';
+    if (state.phase !== 'task') return head + renderCard(level);
+    const task = level.tasks[state.taskIndex];
+    const ts = state.taskState;
+    const body = task.type === 'fill' ? renderFill(task, ts) : task.type === 'order' ? renderOrder(task, ts)
+      : task.type === 'diagnose' ? renderDiagnose(task, ts) : renderConnect(task, ts);
+    return head + '<section class="task"><p class="prompt">' + esc(task.prompt) + '</p>' + body + renderFeedback(task, ts.feedback) +
+      '<div class="submit-bar">' + btn('submit', '提交', '', 'btn-wide') + '</div></section>';
+  }
+
+  function renderResult() {
+    const level = levelById(state.levelId);
+    const stars = starsFor(state.wrong);
+    const flowers = [0, 1, 2].map((i) => i < stars ? staticSprite(STAR_FLOWER[stars - 1], 4) : staticSprite('flower_leaf', 4).replace('class="sprite', 'class="sprite off')).join('');
+    return '<section class="result"><h2>找回零件！</h2>' +
+      '<div class="part">' + staticSprite('ship_part', 6, level.order - 1) + '<p>' + esc(level.partName) + '</p></div>' +
+      '<div class="flowers">' + flowers + '</div><p class="stars">' + starText(stars) + '</p>' +
+      '<p>真實世界的指令：</p><code class="real">' + esc(level.realWorld) + '</code>' +
+      btn('home', '回首頁', '', 'btn-wide') + '</section>';
+  }
+
+  function renderBlueprintScreen() {
+    return '<section class="bp-screen"><header class="row">' + btn('bp-reset', '重置視角', '', 'btn-ghost') + '<h2>太空船藍圖</h2>' + btn('close', '關閉') + '</header>' +
+      '<div class="bp-full">' + renderBlueprint(BLUEPRINT, { unlocked: unlockedSet() }) + '</div>' +
+      '<p class="hint">單指拖曳平移、雙指縮放；點亮起的節點看說明</p><aside class="drawer" hidden></aside></section>';
+  }
+
+  function showDrawer(id) {
+    const n = NODE_BY_ID.get(id);
+    const d = app.querySelector('.drawer');
+    if (!n || !d) return;
+    d.innerHTML = '<header class="row"><h3>' + esc(n.label) + '</h3>' + btn('drawer-close', '收起', '', 'btn-ghost') + '</header>' +
+      '<p>' + esc(n.blurb) + '</p><pre>' + esc(n.yaml) + '</pre><code class="real">' + esc(n.cmd) + '</code>';
+    d.hidden = false;
+  }
+
+  // ---------- 重繪 ----------
+  function render() {
+    sprites.forEach((h) => h.stop());
+    sprites = [];
+    panZoom = null;
+    const level = state.levelId && levelById(state.levelId);
+    const view = state.screen === 'level' ? renderLevel() : state.screen === 'result' ? renderResult()
+      : state.screen === 'blueprint' ? renderBlueprintScreen() : renderHome();
+    const color = level ? level.color : 'red';
+    app.className = 'screen-' + state.screen;
+    app.innerHTML = view + '<div class="buddy">' + animSprite('pikmin_' + color, 'idle', 2) + '</div>';
+    app.querySelectorAll('[data-sprite]').forEach((el) => {
+      sprites.push(mountSprite(el, MANIFEST, el.dataset.sprite, el.dataset.state, Number(el.dataset.scale)));
+    });
+    const cbp = app.querySelector('.connect-bp');
+    if (cbp) {
+      const task = level.tasks[state.taskIndex];
+      cbp.querySelectorAll('.edge').forEach((l) => l.remove()); // 不洩漏正解：連線題隱藏既有連線
+      cbp.querySelectorAll('[data-node]').forEach((g) => {
+        const id = g.getAttribute('data-node');
+        if (!task.nodes.includes(id)) { g.style.pointerEvents = 'none'; g.classList.add('dim'); }
+        if (id === cbp.dataset.from) g.classList.add('picked');
+      });
+    }
+    const full = app.querySelector('.bp-full svg');
+    if (full) panZoom = attachPanZoom(full);
+  }
+
+  function dispatch(action) {
+    const prev = state;
+    state = reduce(state, action, { levels: LEVELS, check: CHECK });
+    if (action.type === 'SUBMIT' && prev.screen !== 'result' && state.screen === 'result') {
+      save.recordStars(state.levelId, starsFor(state.wrong));
+      save.setLastLevel(state.levelId);
+    }
+    const key = state.screen === 'level' && state.phase === 'task' ? state.levelId + '#' + state.taskIndex : null;
+    if (key !== ui.taskKey) ui = { taskKey: key, slot: 0 };
+    render();
+    if (action.type === 'NEXT_CARD' || action.type === 'START_LEVEL' || (action.type === 'SUBMIT' && key !== prev.levelId + '#' + prev.taskIndex)) window.scrollTo(0, 0);
+  }
+
+  // ---------- 事件委派 ----------
+  app.addEventListener('click', (ev) => {
+    const nodeEl = ev.target.closest('.bp-full [data-node], .connect-bp [data-node]');
+    if (nodeEl) {
+      const id = nodeEl.getAttribute('data-node');
+      return state.screen === 'blueprint' ? showDrawer(id) : dispatch({ type: 'PICK_NODE', id });
+    }
+    const el = ev.target.closest('[data-action]');
+    if (!el || el.disabled) return;
+    const idx = Number(el.dataset.index);
+    switch (el.dataset.action) {
+      case 'start': return dispatch({ type: 'START_LEVEL', levelId: el.dataset.level });
+      case 'next': return dispatch({ type: 'NEXT_CARD' });
+      case 'slot': ui.slot = Number(el.dataset.slot); return render();
+      case 'chip': {
+        const task = levelById(state.levelId).tasks[state.taskIndex];
+        const slot = ui.slot;
+        const filled = state.taskState.filled.slice();
+        filled[slot] = task.chips[idx];
+        const nextEmpty = filled.findIndex((f, i) => f === null && i !== slot);
+        ui.slot = nextEmpty >= 0 ? nextEmpty : slot;
+        return dispatch({ type: 'CHIP', slot, chip: task.chips[idx] });
+      }
+      case 'order': return dispatch({ type: 'PICK_ORDER', index: idx });
+      case 'option': return dispatch({ type: 'PICK_OPTION', index: idx });
+      case 'clear': return dispatch({ type: 'CLEAR_EDGES' });
+      case 'submit': return dispatch({ type: 'SUBMIT' });
+      case 'blueprint': return state.screen === 'blueprint' ? undefined : dispatch({ type: 'OPEN_BLUEPRINT' });
+      case 'close': return dispatch({ type: 'CLOSE_BLUEPRINT' });
+      case 'bp-reset': return panZoom && panZoom.reset();
+      case 'drawer-close': { const d = app.querySelector('.drawer'); if (d) d.hidden = true; return; }
+      case 'home': return dispatch({ type: 'GO_HOME' });
+      case 'reset':
+        if (window.confirm('確定要重置所有進度嗎？此動作無法復原。')) { save.reset(); render(); }
+        return;
+    }
+  });
+
+  render();
+})();
 
 </script>
 </body>
