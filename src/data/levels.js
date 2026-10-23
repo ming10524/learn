@@ -432,7 +432,7 @@ const LEVELS = [
       },
       {
         type: 'connect',
-        prompt: '把管理鏈接起來：誰擁有誰？',
+        prompt: '把管理鏈連起來：誰擁有誰？',
         nodes: ['deploy', 'rs', 'pod'],
         edges: [
           { from: 'deploy', to: 'rs', kind: 'own' },
@@ -488,7 +488,7 @@ const LEVELS = [
       },
       {
         type: 'connect',
-        prompt: '把流量與管理鏈接起來：Service 指向 Pod，Deployment 透過 ReplicaSet 管理 Pod。',
+        prompt: '把流量與管理鏈連起來：Service 指向 Pod，Deployment 透過 ReplicaSet 管理 Pod。',
         nodes: ['svc', 'pod', 'deploy', 'rs'],
         edges: [
           { from: 'svc', to: 'pod', kind: 'ref' },
@@ -1121,7 +1121,7 @@ const LEVELS = [
     tasks: [
       {
         type: 'connect',
-        prompt: '把儲存鏈接起來：PVC 綁定 PV，StorageClass 生出 PV。',
+        prompt: '把儲存鏈連起來：PVC 綁定 PV，StorageClass 生出 PV。',
         nodes: ['pvc', 'pv', 'sc'],
         edges: [
           { from: 'pvc', to: 'pv', kind: 'own' },
@@ -1181,7 +1181,7 @@ const LEVELS = [
       },
       {
         type: 'connect',
-        prompt: '把 StatefulSet 的管理鏈和儲存鏈接起來。',
+        prompt: '把 StatefulSet 的管理鏈和儲存鏈連起來。',
         nodes: ['sts', 'pod', 'pvc', 'pv'],
         edges: [
           { from: 'sts', to: 'pod', kind: 'own' },
@@ -1431,7 +1431,7 @@ const LEVELS = [
         yaml: 'apiVersion: autoscaling.k8s.io/v1\nkind: VerticalPodAutoscaler\nmetadata:\n  name: web\nspec:\n  targetRef:\n    apiVersion: apps/v1\n    kind: Deployment\n    name: web\n  updatePolicy:\n    updateMode: "Off"',
       },
       {
-        text: 'Off 只給建議；Initial 只在建立 Pod 時套用；Recreate 驅逐 Pod 重建。Auto 已棄用，行為同 Recreate。',
+        text: 'Off 只給建議；Initial 只在建立 Pod 時套用；Recreate 驅逐重建。Auto 已棄用。InPlaceOrRecreate 會先試原地調整。',
       },
       {
         text: 'in-place Pod resize 在 1.33 進入 beta、1.35 正式 GA：透過 resize 子資源改 CPU、記憶體，不必重建 Pod。',
@@ -1665,7 +1665,7 @@ const LEVELS = [
     final: true,
     blueprintFocus: ['ns', 'deploy', 'svc', 'gw', 'route', 'cm', 'secret', 'sts', 'pvc', 'hpa', 'sa'],
     story: [
-      '最後一個零件「艦橋核心」裝上了。太空船幾乎完工，只差引擎點火。',
+      '最後一個零件「艦橋核心」就在眼前……太空船幾乎完工，只差引擎點火。',
       '點火條件：把一整套服務從零部署上船。歐利馬，帶著皮克敏，一步一步來，然後回家！',
     ],
     teach: [
@@ -1770,7 +1770,7 @@ const LEVELS = [
       },
       {
         type: 'connect',
-        prompt: '輪到資料庫 db。它需要固定名字和自己的儲存空間。把管理鏈和儲存鏈接起來。',
+        prompt: '輪到資料庫 db。它需要固定名字和自己的儲存空間。把管理鏈和儲存鏈連起來。',
         nodes: ['sts', 'pod', 'pvc', 'pv'],
         edges: [
           { from: 'sts', to: 'pod', kind: 'own' },

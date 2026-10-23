@@ -182,9 +182,9 @@
         (b !== null ? '<span class="tag">→ ' + esc(task.buckets[b]) + '</span>' : '') + '</button>';
     }).join('');
     const buckets = task.buckets.map((name, k) => {
-      const inside = task.items.filter((_, i) => ts.assigned[i] === k).map((it) => '<li>' + esc(it) + '</li>').join('');
+      const inside = task.items.filter((_, i) => ts.assigned[i] === k).map((it) => '<span>' + esc(it) + '</span>').join('');
       return '<button class="bucket' + (ts.selectedItem !== null ? ' ready' : '') + '" data-action="bucket" data-index="' + k + '">' +
-        '<b>' + esc(name) + '</b>' + (inside ? '<ul>' + inside + '</ul>' : '') + '</button>';
+        '<b>' + esc(name) + '</b>' + (inside ? '<span class="bucket-list">' + inside + '</span>' : '') + '</button>';
     }).join('');
     const tip = ts.selectedItem !== null ? '已選「' + esc(task.items[ts.selectedItem]) + '」，點一個桶放進去' : '先點項目，再點下方的桶';
     return '<div class="match-items">' + items + '</div><p class="hint">' + tip + '</p><div class="match-buckets">' + buckets + '</div>';

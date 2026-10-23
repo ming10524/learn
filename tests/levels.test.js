@@ -127,12 +127,15 @@ test('slider 題型驗證', () => {
   assert.ok(validateLevel(withTasks([{ ...s, step: 0 }])).length, 'step <= 0');
   assert.ok(validateLevel(withTasks([{ ...s, scene: 'tree' }])).length, 'scene');
   assert.ok(validateLevel(withTasks([{ ...s, label: '' }])).length, 'label');
+  assert.ok(validateLevel(withTasks([{ ...s, answer: 0 }])).length, 'answer == min');
+  assert.ok(validateLevel(withTasks([{ ...s, answer: { min: 0, max: 3 } }])).length, 'answer.min == min');
 });
 
 test('cross-ref：order 在 1..30 且與計畫表一致、blueprintFocus 與 connect nodes 存在、unlockLevel 都是計畫 id', () => {
   const nodeIds = new Set(BLUEPRINT.nodes.map((n) => n.id));
   assert.equal(PLAN_IDS.length, 30);
   assert.equal(new Set(PLAN_IDS).size, 30);
+  assert.deepEqual(LEVELS.map((l) => l.id).sort(), PLAN_IDS.slice().sort());
   for (const l of LEVELS) {
     assert.ok(Number.isInteger(l.order) && l.order >= 1 && l.order <= 30, l.id + ' order');
     assert.equal(PLAN_IDS.indexOf(l.id) + 1, l.order, l.id + ' 的 order 要與計畫表一致');

@@ -99,9 +99,11 @@ function validateLevel(level) {
         const a = t.answer;
         if (num(a)) {
           if (!inRange(a)) e('answer must be within min..max on a step');
+          else if (a <= t.min) e('slider answer 必須大於 min');
         } else if (a && typeof a === 'object') {
           if (!num(a.min) || !num(a.max) || a.min > a.max) e('answer range must be {min<=max}');
           else if (!inRange(a.min) || !inRange(a.max)) e('answer range must be within min..max on a step');
+          else if (a.min <= t.min) e('slider answer 必須大於 min');
         } else {
           e('answer must be number or {min,max}');
         }
