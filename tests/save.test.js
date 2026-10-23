@@ -103,3 +103,19 @@ test('load keeps in-session progress with null storage', () => {
   s.recordStars('a', 2);
   assert.equal(s.load().stars.a, 2);
 });
+
+test('recordResult：取最大星數、記 lastLevel、只呼叫一次 setItem', () => {
+  const st = fake();
+  let calls = 0;
+  const orig = st.setItem;
+  st.setItem = (k, v) => { calls++; orig(k, v); };
+  const s = createSave(st);
+  const out = s.recordResult('a', 2);
+  assert.equal(calls, 1);
+  assert.equal(out.stars.a, 2);
+  assert.equal(out.lastLevel, 'a');
+  s.recordResult('a', 1);
+  assert.equal(calls, 2);
+  assert.equal(s.load().stars.a, 2);
+  assert.deepEqual(JSON.parse(st.m.get(KEY)), { version: 1, stars: { a: 2 }, lastLevel: 'a' });
+});

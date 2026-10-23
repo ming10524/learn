@@ -68,3 +68,75 @@ test('other task types are checked', () => {
   assert.ok(validateLevel(mk({ type: 'connect', prompt: 'p', nodes: ['a'], edges: [{ from: 'a', to: 'z', kind: 'own' }] })).length);
   assert.ok(validateLevel(mk({ type: 'fill', prompt: 'p', yaml: 'a: ___1___\nb: ___2___', chips: ['x'], answer: ['x'] })).length);
 });
+
+// ---------- M1～M5：新題型、總關、跨檔一致性 ----------
+const { BLUEPRINT } = require('../src/data/blueprint.js');
+
+// 計畫的關卡 id 表（docs/superpowers/plans/2026-10-24-m1-m5-full-game.md），index + 1 = order
+const PLAN_IDS = ['what-is-k8s', 'components', 'kubectl-basics', 'local-cluster', 'pod-basics', 'pod-lifecycle',
+  'probes', 'deployment', 'service', 'gateway', 'namespace', 'sidecar', 'strategies', 'rolling-update', 'blue-green',
+  'canary', 'volumes', 'configmap', 'secret', 'storage', 'statefulset', 'resources', 'limitrange', 'metrics', 'hpa',
+  'vpa', 'rbac', 'pod-security', 'helm', 'final-deploy'];
+
+const base = () => structuredClone(LEVELS[0]);
+const withTasks = (tasks, extra) => ({ ...base(), ...(extra || {}), tasks });
+const DIAG = { type: 'diagnose', prompt: 'p', output: 'o', options: ['a', 'b'], answer: 0, explain: 'e' };
+
+test('final 關卡可到 15 題；非 final 4 題失敗；final 16 題失敗', () => {
+  const many = (n) => Array.from({ length: n }, () => structuredClone(DIAG));
+  assert.deepEqual(validateLevel(withTasks(many(15), { final: true })), []);
+  assert.ok(validateLevel(withTasks(many(4))).some((m) => m.includes('tasks')));
+  assert.ok(validateLevel(withTasks(many(16), { final: true })).some((m) => m.includes('tasks')));
+  assert.ok(validateLevel(withTasks(many(1), { final: 'yes' })).some((m) => m.includes('final')));
+});
+
+test('yamlSnippet ≤ 15 行', () => {
+  const ok = { ...DIAG, yamlSnippet: 'kind: Pod\nmetadata:\n  name: web' };
+  assert.deepEqual(validateLevel(withTasks([ok])), []);
+  const long = { ...DIAG, yamlSnippet: Array(16).fill('a: 1').join('\n') };
+  assert.ok(validateLevel(withTasks([long])).some((m) => m.includes('yamlSnippet exceeds 15')));
+  assert.ok(validateLevel(withTasks([{ ...DIAG, yamlSnippet: 5 }])).some((m) => m.includes('yamlSnippet')));
+});
+
+test('diagnose 的 output 選填（純小測驗）；給了就要是非空字串', () => {
+  const quiz = { ...DIAG };
+  delete quiz.output;
+  assert.deepEqual(validateLevel(withTasks([quiz])), []);
+  assert.ok(validateLevel(withTasks([{ ...DIAG, output: '' }])).some((m) => m.includes('output')));
+});
+
+test('match 題型驗證', () => {
+  const m = { type: 'match', prompt: 'p', items: ['a', 'b', 'c'], buckets: ['X', 'Y'], answer: [0, 1, 1], explain: 'e' };
+  assert.deepEqual(validateLevel(withTasks([m])), []);
+  assert.ok(validateLevel(withTasks([{ ...m, answer: [0, 1] }])).length, 'answer 長度');
+  assert.ok(validateLevel(withTasks([{ ...m, answer: [0, 1, 2] }])).length, '桶索引超出');
+  assert.ok(validateLevel(withTasks([{ ...m, buckets: ['X'], answer: [0, 0, 0] }])).length, '至少 2 桶');
+  assert.ok(validateLevel(withTasks([{ ...m, items: [] , answer: [] }])).length, '至少 1 項');
+});
+
+test('slider 題型驗證', () => {
+  const s = { type: 'slider', prompt: 'p', label: 'replicas', min: 0, max: 10, step: 1, answer: 3, scene: 'onion', explain: 'e' };
+  assert.deepEqual(validateLevel(withTasks([s])), []);
+  assert.deepEqual(validateLevel(withTasks([{ ...s, answer: { min: 2, max: 4 }, unit: '%', scene: 'bar' }])), []);
+  assert.ok(validateLevel(withTasks([{ ...s, answer: 11 }])).length, 'answer 超出範圍');
+  assert.ok(validateLevel(withTasks([{ ...s, answer: 2.5 }])).length, 'answer 不在步進上');
+  assert.ok(validateLevel(withTasks([{ ...s, answer: { min: 5, max: 4 } }])).length, '區間顛倒');
+  assert.ok(validateLevel(withTasks([{ ...s, min: 10, max: 0 }])).length, 'min >= max');
+  assert.ok(validateLevel(withTasks([{ ...s, step: 0 }])).length, 'step <= 0');
+  assert.ok(validateLevel(withTasks([{ ...s, scene: 'tree' }])).length, 'scene');
+  assert.ok(validateLevel(withTasks([{ ...s, label: '' }])).length, 'label');
+});
+
+test('cross-ref：order 在 1..30 且與計畫表一致、blueprintFocus 與 connect nodes 存在、unlockLevel 都是計畫 id', () => {
+  const nodeIds = new Set(BLUEPRINT.nodes.map((n) => n.id));
+  assert.equal(PLAN_IDS.length, 30);
+  assert.equal(new Set(PLAN_IDS).size, 30);
+  for (const l of LEVELS) {
+    assert.ok(Number.isInteger(l.order) && l.order >= 1 && l.order <= 30, l.id + ' order');
+    assert.equal(PLAN_IDS.indexOf(l.id) + 1, l.order, l.id + ' 的 order 要與計畫表一致');
+    l.blueprintFocus.forEach((id) => assert.ok(nodeIds.has(id), l.id + ' blueprintFocus ' + id));
+    l.tasks.filter((t) => t.type === 'connect').forEach((t) =>
+      t.nodes.forEach((id) => assert.ok(nodeIds.has(id), l.id + ' connect node ' + id)));
+  }
+  for (const n of BLUEPRINT.nodes) assert.ok(PLAN_IDS.includes(n.unlockLevel), n.id + ' unlockLevel ' + n.unlockLevel);
+});

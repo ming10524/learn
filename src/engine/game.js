@@ -7,10 +7,33 @@
   const ASSETS = window.ASSETS || { sprites: { manifest: {}, dataUri: '' }, backgrounds: {} };
   const MANIFEST = ASSETS.sprites.manifest || {};
   const TOTAL_PARTS = 30;
-  const CHECK = { applyChip, checkFill, checkOrder, checkDiagnose, checkConnect };
+  const CHECK = { applyChip, checkFill, checkOrder, checkDiagnose, checkConnect, checkMatch, checkSlider };
   const SORTED = LEVELS.slice().sort((a, b) => a.order - b.order);
   const NODE_BY_ID = new Map(BLUEPRINT.nodes.map((n) => [n.id, n]));
   const STAR_FLOWER = ['flower_leaf', 'flower_bud', 'flower_bloom'];
+  const AREA_NAMES = { 1: '衝擊地點', 2: '希望之森', 3: '森之臍', 4: '遙遠的泉水', 5: '最終試煉' };
+  // 計畫的 30 關（id、區域、顏色、主題）；不在 LEVELS 的關卡在首頁顯示「尚未開放」
+  const PLAN = [
+    ['what-is-k8s', 1, 'red', '什麼是 Kubernetes'], ['components', 1, 'red', '叢集元件'],
+    ['kubectl-basics', 1, 'red', 'kubectl 與 context'], ['local-cluster', 1, 'red', '本機叢集 kind/minikube/k3d'],
+    ['pod-basics', 2, 'red', '第一個 Pod'], ['pod-lifecycle', 2, 'red', 'Pod 的一生'], ['probes', 2, 'red', 'Probe'],
+    ['deployment', 2, 'red', 'Deployment 與 ReplicaSet'], ['service', 2, 'yellow', 'Service'],
+    ['gateway', 2, 'yellow', 'Gateway API'], ['namespace', 2, 'yellow', 'Namespace 與 Label'],
+    ['sidecar', 2, 'red', 'initContainers 與 native sidecar'], ['strategies', 3, 'red', '部署策略總覽'],
+    ['rolling-update', 3, 'red', 'RollingUpdate 參數與 rollout'], ['blue-green', 3, 'yellow', 'Blue/Green'],
+    ['canary', 3, 'yellow', 'Canary'], ['volumes', 4, 'blue', 'Volume 與 emptyDir'], ['configmap', 4, 'blue', 'ConfigMap'],
+    ['secret', 4, 'blue', 'Secret'], ['storage', 4, 'blue', 'PV / PVC / StorageClass'], ['statefulset', 4, 'blue', 'StatefulSet'],
+    ['resources', 4, 'red', 'requests / limits / QoS'], ['limitrange', 4, 'red', 'LimitRange 與 ResourceQuota'],
+    ['metrics', 4, 'red', 'Metrics Server 與 kubectl top'], ['hpa', 4, 'red', 'HPA'], ['vpa', 4, 'red', 'VPA 與 in-place resize'],
+    ['rbac', 5, 'yellow', 'RBAC'], ['pod-security', 5, 'red', 'Pod Security 與 securityContext'],
+    ['helm', 5, 'blue', 'Helm 與 Kustomize'], ['final-deploy', 5, 'red', '總關：從零部署'],
+  ].map(([id, area, color, title], i) => ({ id, order: i + 1, area, color, title }));
+  const NEXT_LEARN = [
+    ['Operator／CRD', '用自訂資源把維運經驗寫成程式，讓叢集自己照顧資料庫這類複雜服務。'],
+    ['GitOps（Argo CD／Flux）', '把 YAML 放進 Git，由工具自動同步到叢集，每次變更都有紀錄可回溯。'],
+    ['Observability（Prometheus／OpenTelemetry）', '收集指標、log 與追蹤，看清楚系統裡到底發生什麼事。'],
+    ['Service Mesh（Istio／Linkerd）', '在服務之間加上加密、重試與流量控制，不必改應用程式。'],
+  ];
 
   let storage = null;
   try { storage = window.localStorage; } catch (e) { storage = null; }
@@ -22,6 +45,32 @@
   let ui = { taskKey: null, slot: 0 }; // fill 題目前選取的空格（reducer 無此 action，留在 UI 端）
 
   if (ASSETS.sprites.dataUri) app.style.setProperty('--sprite-sheet', 'url("' + ASSETS.sprites.dataUri + '")');
+  // 區域背景：只設一次 CSS 變數，header 用 data-area 選用
+  Object.keys(ASSETS.backgrounds || {}).forEach((k) => app.style.setProperty('--' + k.replace('_', '-'), 'url("' + ASSETS.backgrounds[k] + '")'));
+
+  // 藍圖用的皮克敏：從 sprite sheet 裁出 pikmin_red idle 第 0 幀（24×24）。失敗就不畫。
+  let bpAssets = {};
+  (function cropPikmin() {
+    const sp = MANIFEST.pikmin_red;
+    if (!sp || !ASSETS.sprites.dataUri || typeof Image === 'undefined') return;
+    try {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const st = sp.states.idle;
+          const c = document.createElement('canvas');
+          c.width = sp.w;
+          c.height = sp.h;
+          const g = c.getContext('2d');
+          g.imageSmoothingEnabled = false;
+          g.drawImage(img, st.x, st.y, sp.w, sp.h, 0, 0, sp.w, sp.h);
+          bpAssets = { pikmin: c.toDataURL('image/png') };
+          if (state.screen === 'blueprint' || state.screen === 'level') render();
+        } catch (e) { /* 裁切失敗：藍圖不畫皮克敏 */ }
+      };
+      img.src = ASSETS.sprites.dataUri;
+    } catch (e) { /* ignore */ }
+  })();
 
   // ---------- 小工具 ----------
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -30,9 +79,9 @@
   const unlockedSet = () => new Set(Object.keys(save.load().stars).filter((id) => starsOf(id) >= 1));
   const hasSprite = (name) => !!MANIFEST[name];
   // 靜態 sprite（不動畫）：直接內嵌 style
-  function staticSprite(name, scale, frameIndex) {
+  function staticSprite(name, scale, frameIndex, spriteState) {
     if (!hasSprite(name)) return '';
-    const f = frameAt(MANIFEST, name, 'idle', 0);
+    const f = frameAt(MANIFEST, name, spriteState || 'idle', 0);
     const frame = { ...f, x: f.x + (frameIndex || 0) * f.w };
     return '<span class="sprite pixel" style="' + spriteStyle(frame, scale) + '"></span>';
   }
@@ -47,20 +96,28 @@
     const s = save.load();
     const parts = LEVELS.filter((l) => starsOf(l.id) >= 1).length;
     const open = unlockedCount(s, LEVELS);
-    const items = SORTED.map((l, i) => {
-      const locked = i >= open;
+    const openIds = new Set(SORTED.slice(0, open).map((l) => l.id));
+    const slot = (p) => {
+      const l = levelById(p.id);
+      if (!l) {
+        return '<li><button class="level-item locked planned" disabled>' +
+          '<span class="lv-dot" data-color="' + esc(p.color) + '"></span>' +
+          '<span class="lv-name">第 ' + p.order + ' 關　' + esc(p.title) + '</span>' +
+          '<span class="lv-stars">尚未開放</span></button></li>';
+      }
+      const locked = !openIds.has(l.id);
       const st = starsOf(l.id);
       return '<li><button class="level-item' + (locked ? ' locked' : '') + '" data-action="start" data-level="' + esc(l.id) + '"' + (locked ? ' disabled' : '') + '>' +
         '<span class="lv-dot" data-color="' + esc(l.color) + '"></span>' +
         '<span class="lv-name">第 ' + l.order + ' 關　' + esc(l.title) + '</span>' +
         '<span class="lv-stars">' + (st ? staticSprite(STAR_FLOWER[st - 1], 2) : '') + (locked ? '未解鎖' : starText(st)) + '</span>' +
         '</button></li>';
-    }).join('');
+    };
+    const areas = [1, 2, 3, 4, 5].map((a) => '<section class="area"><h2 class="area-title">區域 ' + a + '　' + esc(AREA_NAMES[a]) + '</h2>' +
+      '<ul class="level-list">' + PLAN.filter((p) => p.area === a).map(slot).join('') + '</ul></section>').join('');
     return '<header class="home-head"><h1>皮克敏 × Kubernetes</h1>' +
       '<p class="stats"><span>零件 ' + parts + '/' + TOTAL_PARTS + '</span><span>第 ' + open + ' 天</span></p></header>' +
-      '<ul class="level-list">' + items + '</ul>' +
-      '<p class="note">其餘關卡尚未開放</p>' +
-      '<div class="row">' + btn('blueprint', '藍圖') + btn('reset', '重置進度', '', 'btn-ghost') + '</div>';
+      '<div class="row">' + btn('blueprint', '藍圖') + btn('reset', '重置進度', '', 'btn-ghost') + '</div>' + areas;
   }
 
   function renderCard(level) {
@@ -101,7 +158,65 @@
 
   function renderDiagnose(task, ts) {
     const opts = task.options.map((o, i) => '<button class="option' + (ts.choice === i ? ' picked' : '') + '" data-action="option" data-index="' + i + '">' + esc(o) + '</button>').join('');
-    return '<pre>' + esc(task.output) + '</pre><div class="options">' + opts + '</div>';
+    // 沒有 output：純小測驗
+    return (task.output ? '<pre>' + esc(task.output) + '</pre>' : '') + '<div class="options">' + opts + '</div>';
+  }
+
+  // 配對：先點項目（高亮），再點下方的桶；已配對的項目可再點一次改桶
+  function renderMatch(task, ts) {
+    const wrong = new Set((ts.feedback && ts.feedback.wrong) || []);
+    const items = task.items.map((it, i) => {
+      const b = ts.assigned[i];
+      const cls = ['match-item'];
+      if (ts.selectedItem === i) cls.push('selected');
+      if (b !== null) cls.push('assigned');
+      if (wrong.has(i)) cls.push('wrong');
+      return '<button class="' + cls.join(' ') + '" data-action="item" data-index="' + i + '">' + esc(it) +
+        (b !== null ? '<span class="tag">→ ' + esc(task.buckets[b]) + '</span>' : '') + '</button>';
+    }).join('');
+    const buckets = task.buckets.map((name, k) => {
+      const inside = task.items.filter((_, i) => ts.assigned[i] === k).map((it) => '<li>' + esc(it) + '</li>').join('');
+      return '<button class="bucket' + (ts.selectedItem !== null ? ' ready' : '') + '" data-action="bucket" data-index="' + k + '">' +
+        '<b>' + esc(name) + '</b>' + (inside ? '<ul>' + inside + '</ul>' : '') + '</button>';
+    }).join('');
+    const tip = ts.selectedItem !== null ? '已選「' + esc(task.items[ts.selectedItem]) + '」，點一個桶放進去' : '先點項目，再點下方的桶';
+    return '<div class="match-items">' + items + '</div><p class="hint">' + tip + '</p><div class="match-buckets">' + buckets + '</div>';
+  }
+
+  // 拉桿：input 時即時更新數字與場景（不重繪，避免失去焦點），change 時 dispatch
+  function sliderScene(task, value) {
+    if (task.scene === 'onion') {
+      const color = (levelById(state.levelId) || {}).color || 'red';
+      const n = Math.max(0, Math.round(value));
+      const shown = Math.min(n, 10);
+      return staticSprite('onion_' + color, 2) + '<span class="crowd">' + Array(shown).fill(staticSprite('pikmin_' + color, 1)).join('') +
+        (n > 10 ? '<b class="more">×' + n + '</b>' : '') + '</span>';
+    }
+    if (task.scene === 'bar') {
+      const pct = ((value - task.min) / (task.max - task.min)) * 100;
+      return '<span class="bar"><span style="width:' + pct.toFixed(1) + '%"></span></span>';
+    }
+    return '';
+  }
+  function sliderText(task, value) {
+    return esc(String(+Number(value).toFixed(6))) + (task.unit ? ' ' + esc(task.unit) : '');
+  }
+  function renderSlider(task, ts) {
+    const wrong = ts.feedback && ts.feedback.ok === false && !ts.feedback.incomplete;
+    return '<div class="slider' + (wrong ? ' wrong' : '') + '">' +
+      '<label class="slider-label"><span>' + esc(task.label) + '</span><output class="slider-value">' + sliderText(task, ts.value) + '</output></label>' +
+      '<input class="slider-input" type="range" min="' + task.min + '" max="' + task.max + '" step="' + task.step + '" value="' + ts.value + '" aria-label="' + esc(task.label) + '">' +
+      '<div class="slider-range dim"><span>' + sliderText(task, task.min) + '</span><span>' + sliderText(task, task.max) + '</span></div>' +
+      (task.scene ? '<div class="slider-scene scene-' + esc(task.scene) + '">' + sliderScene(task, ts.value) + '</div>' : '') + '</div>';
+  }
+
+  // 總關：已答對題目的 yamlSnippet 依序累積（可捲動）
+  function renderManifest(level, done) {
+    if (!level.tasks.some((t) => t.yamlSnippet)) return '';
+    const upto = state.taskIndex + (done ? 1 : 0);
+    const parts = level.tasks.slice(0, upto).map((t) => t.yamlSnippet).filter(Boolean);
+    return '<section class="manifest"><h3>已部署 manifest（' + parts.length + '）</h3>' +
+      (parts.length ? '<pre class="manifest-yaml">' + esc(parts.join('\n---\n')) + '</pre>' : '<p class="hint">答對後 YAML 會累積在這裡</p>') + '</section>';
   }
 
   // 玩家畫的連線：中心點取自 BLUEPRINT，端點縮到六角形邊緣；提交失敗時多的線標紅、少的線淡虛線提示
@@ -130,7 +245,7 @@
     const xs = pts.map((n) => n.x), ys = pts.map((n) => n.y), pad = 70;
     const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad;
     const vb = x0 + ' ' + y0 + ' ' + (Math.max(...xs) + pad - x0) + ' ' + (Math.max(...ys) + pad - y0);
-    const svg = renderBlueprint(BLUEPRINT, { unlocked, focus: task.nodes }).replace(/viewBox="[^"]*"/, 'viewBox="' + vb + '"')
+    const svg = renderBlueprint(BLUEPRINT, { unlocked, focus: task.nodes, assets: bpAssets }).replace(/viewBox="[^"]*"/, 'viewBox="' + vb + '"')
       .replace('<g class="node', userEdges(ts) + '<g class="node'); // 玩家連線畫在節點下方
     const label = (id) => esc((NODE_BY_ID.get(id) || { label: id }).label);
     const edges = ts.edges.map((e) => '<li>' + label(e.from) + ' → ' + label(e.to) + '</li>').join('');
@@ -150,7 +265,9 @@
     const label = (id) => (NODE_BY_ID.get(id) || { label: id }).label;
     if (task.type === 'fill') lines.push('紅色的空格不對，再想想。');
     if (task.type === 'order') lines.push(fb.wrong && fb.wrong.length ? '紅色的步驟順序不對。' : '還沒排完所有步驟。');
-    if (task.type === 'diagnose') lines.push('這個判斷不對，再看一次輸出。');
+    if (task.type === 'diagnose') lines.push(task.output ? '這個判斷不對，再看一次輸出。' : '這個答案不對，再想想。');
+    if (task.type === 'match') lines.push('紅色的項目放錯桶了。');
+    if (task.type === 'slider') lines.push('數值不對，再調調看。');
     if (task.type === 'connect') {
       (fb.missing || []).forEach((e) => lines.push('少了：' + label(e.from) + ' → ' + label(e.to)));
       (fb.extra || []).forEach((e) => lines.push('多了：' + label(e.from) + ' → ' + label(e.to)));
@@ -163,22 +280,23 @@
   function renderLevel() {
     const level = levelById(state.levelId);
     const mini = '<button class="mini-bp" data-action="blueprint" aria-label="開啟藍圖">' +
-      renderBlueprint(BLUEPRINT, { unlocked: unlockedSet(), focus: level.blueprintFocus, mini: true }) + '</button>';
-    const head = '<header class="level-head">' + mini + '<div><p class="dim">第 ' + level.order + ' 關</p><h2>' + esc(level.title) + '</h2>' +
+      renderBlueprint(BLUEPRINT, { unlocked: unlockedSet(), focus: level.blueprintFocus, mini: true, assets: bpAssets }) + '</button>';
+    const head = '<header class="level-head" data-area="' + esc(level.area) + '">' + mini + '<div><p class="dim">第 ' + level.order + ' 關</p><h2>' + esc(level.title) + '</h2>' +
       '<p class="dim">' + (state.phase === 'task' ? '任務 ' + (state.taskIndex + 1) + '/' + level.tasks.length : '') + '</p></div>' +
       btn('home', '離開', '', 'btn-ghost') + '</header>';
     if (state.phase !== 'task') return head + renderCard(level);
     const task = level.tasks[state.taskIndex];
     const ts = state.taskState;
     const body = task.type === 'fill' ? renderFill(task, ts) : task.type === 'order' ? renderOrder(task, ts)
-      : task.type === 'diagnose' ? renderDiagnose(task, ts) : renderConnect(task, ts);
+      : task.type === 'diagnose' ? renderDiagnose(task, ts) : task.type === 'match' ? renderMatch(task, ts)
+      : task.type === 'slider' ? renderSlider(task, ts) : renderConnect(task, ts);
     // 答對後鎖住作答區（fieldset disabled 讓內部按鈕全部停用），提交鈕換成下一題
     const done = !!(ts.feedback && ts.feedback.ok);
     const last = state.taskIndex + 1 >= level.tasks.length;
     const action = done ? btn('next-task', last ? '撿起零件' : '下一題', '', 'btn-wide btn-go') : btn('submit', '提交', '', 'btn-wide');
     return head + '<section class="task"><p class="prompt">' + esc(task.prompt) + '</p>' +
       '<fieldset class="task-body' + (done ? ' locked' : '') + '"' + (done ? ' disabled' : '') + '>' + body + '</fieldset>' +
-      renderFeedback(task, ts.feedback, level.color) + '<div class="submit-bar">' + action + '</div></section>';
+      renderFeedback(task, ts.feedback, level.color) + '<div class="submit-bar">' + action + '</div></section>' + renderManifest(level, done);
   }
 
   function renderResult() {
@@ -189,12 +307,22 @@
       '<div class="part">' + staticSprite('ship_part', 6, level.order - 1) + '<p>' + esc(level.partName) + '</p></div>' +
       '<div class="flowers">' + flowers + '</div><p class="stars">' + starText(stars) + '</p>' +
       '<p>真實世界的指令：</p><code class="real">' + esc(level.realWorld) + '</code>' +
+      (level.final ? btn('ending', '起飛', '', 'btn-wide btn-go') : btn('home', '回首頁', '', 'btn-wide')) + '</section>';
+  }
+
+  function renderEnding() {
+    const items = NEXT_LEARN.map(([k, v]) => '<li><b>' + esc(k) + '</b><span>' + esc(v) + '</span></li>').join('');
+    return '<section class="ending"><h2>太空船修好了！</h2>' +
+      '<div class="ship">' + staticSprite('ship', 4, 0, 'complete') + '</div>' +
+      '<p class="stars">零件 ' + TOTAL_PARTS + '/' + TOTAL_PARTS + '</p>' +
+      '<p>歐利馬帶著皮克敏們找回的零件，駕著太空船起飛了。你也把 Kubernetes 的基本功一路練完了！</p>' +
+      '<h3>之後學什麼</h3><ul class="next-learn">' + items + '</ul>' +
       btn('home', '回首頁', '', 'btn-wide') + '</section>';
   }
 
   function renderBlueprintScreen() {
     return '<section class="bp-screen"><header class="row">' + btn('bp-reset', '重置視角', '', 'btn-ghost') + '<h2>太空船藍圖</h2>' + btn('close', '關閉') + '</header>' +
-      '<div class="bp-full">' + renderBlueprint(BLUEPRINT, { unlocked: unlockedSet() }) + '</div>' +
+      '<div class="bp-full">' + renderBlueprint(BLUEPRINT, { unlocked: unlockedSet(), assets: bpAssets }) + '</div>' +
       '<p class="hint">單指拖曳平移、雙指縮放；點節點看說明，灰色代表尚未解鎖</p><aside class="drawer" hidden></aside></section>';
   }
 
@@ -221,10 +349,12 @@
     panZoom = null;
     const level = state.levelId && levelById(state.levelId);
     const view = state.screen === 'level' ? renderLevel() : state.screen === 'result' ? renderResult()
-      : state.screen === 'blueprint' ? renderBlueprintScreen() : renderHome();
+      : state.screen === 'ending' ? renderEnding() : state.screen === 'blueprint' ? renderBlueprintScreen() : renderHome();
     const color = level ? level.color : 'red';
     app.className = 'screen-' + state.screen;
-    app.innerHTML = view + '<div class="buddy">' + animSprite('pikmin_' + color, 'idle', 2) + '</div>';
+    // 右上角的皮克敏：作答時與藍圖畫面隱藏，避免擋住題目與按鈕
+    const buddy = (state.screen === 'level' && state.phase === 'task') || state.screen === 'blueprint' ? '' : '<div class="buddy">' + animSprite('pikmin_' + color, 'idle', 2) + '</div>';
+    app.innerHTML = view + buddy;
     app.querySelectorAll('[data-sprite]').forEach((el) => {
       sprites.push(mountSprite(el, MANIFEST, el.dataset.sprite, el.dataset.state, Number(el.dataset.scale)));
     });
@@ -258,13 +388,12 @@
     const prev = state;
     state = reduce(state, action, { levels: LEVELS, check: CHECK });
     if (prev.screen !== 'result' && state.screen === 'result') {
-      save.recordStars(state.levelId, starsFor(state.wrong));
-      save.setLastLevel(state.levelId);
+      save.recordResult(state.levelId, starsFor(state.wrong));
     }
     const key = state.screen === 'level' && state.phase === 'task' ? state.levelId + '#' + state.taskIndex : null;
     if (key !== ui.taskKey) ui = { taskKey: key, slot: 0 };
     render();
-    if (action.type === 'NEXT_CARD' || action.type === 'START_LEVEL' || action.type === 'NEXT_TASK') window.scrollTo(0, 0);
+    if (action.type === 'NEXT_CARD' || action.type === 'START_LEVEL' || action.type === 'NEXT_TASK' || action.type === 'SHOW_ENDING') window.scrollTo(0, 0);
     else if (action.type === 'SUBMIT') {
       // 讓回饋卡與下方的按鈕一起進入畫面
       // sprite 在下一個 frame 才撐開高度，所以延後一個 frame 再捲動
@@ -300,6 +429,9 @@
       }
       case 'order': return dispatch({ type: 'PICK_ORDER', index: idx });
       case 'option': return dispatch({ type: 'PICK_OPTION', index: idx });
+      case 'item': return dispatch({ type: 'PICK_ITEM', index: idx });
+      case 'bucket': return dispatch({ type: 'PICK_BUCKET', index: idx });
+      case 'ending': return dispatch({ type: 'SHOW_ENDING' });
       case 'clear': return dispatch({ type: 'CLEAR_EDGES' });
       case 'submit': return dispatch({ type: 'SUBMIT' });
       case 'next-task': return dispatch({ type: 'NEXT_TASK' });
@@ -312,6 +444,28 @@
         if (window.confirm('確定要重置所有進度嗎？此動作無法復原。')) { save.reset(); render(); }
         return;
     }
+  });
+
+  // 拉桿：input 只更新數字與場景（保留焦點）；change（放開）才 dispatch 並重繪
+  const sliderTask = () => {
+    const level = state.screen === 'level' && state.phase === 'task' && levelById(state.levelId);
+    const task = level && level.tasks[state.taskIndex];
+    return task && task.type === 'slider' ? task : null;
+  };
+  app.addEventListener('input', (ev) => {
+    if (!ev.target.classList || !ev.target.classList.contains('slider-input')) return;
+    const task = sliderTask();
+    if (!task) return;
+    const v = Number(ev.target.value);
+    const out = app.querySelector('.slider-value');
+    if (out) out.innerHTML = sliderText(task, v);
+    const scene = app.querySelector('.slider-scene');
+    if (scene) scene.innerHTML = sliderScene(task, v);
+  });
+  app.addEventListener('change', (ev) => {
+    if (!ev.target.classList || !ev.target.classList.contains('slider-input')) return;
+    if (!sliderTask()) return;
+    dispatch({ type: 'SET_SLIDER', value: Number(ev.target.value) });
   });
 
   render();

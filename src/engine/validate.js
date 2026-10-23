@@ -35,8 +35,10 @@ function validateLevel(level) {
     }
   });
 
-  if (!Array.isArray(level.tasks) || level.tasks.length < 1 || level.tasks.length > 3) {
-    err('tasks must have 1..3 items');
+  if (level.final !== undefined && typeof level.final !== 'boolean') err('final must be boolean');
+  const maxTasks = level.final === true ? 15 : 3; // 總關可串到 15 題
+  if (!Array.isArray(level.tasks) || level.tasks.length < 1 || level.tasks.length > maxTasks) {
+    err('tasks must have 1..' + maxTasks + ' items');
   } else {
     level.tasks.forEach((t, i) => {
       const e = (m) => err('tasks[' + i + '] ' + m);
@@ -46,6 +48,10 @@ function validateLevel(level) {
       if (t.hint !== undefined) {
         if (!isStr(t.hint)) e('hint must be non-empty string');
         else if (len(t.hint) > 80) e('hint exceeds 80 chars');
+      }
+      if (t.yamlSnippet !== undefined) {
+        if (!isStr(t.yamlSnippet)) e('yamlSnippet must be non-empty string');
+        else if (lines(t.yamlSnippet) > 15) e('yamlSnippet exceeds 15 lines');
       }
       if (t.type === 'fill') {
         if (!isStr(t.yaml)) return e('yaml missing');
@@ -60,7 +66,7 @@ function validateLevel(level) {
         const sorted = [...t.answer].sort((a, b) => a - b);
         if (sorted.length !== n || !sorted.every((v, k) => v === k)) e('answer is not a permutation of items indexes');
       } else if (t.type === 'diagnose') {
-        if (!isStr(t.output)) e('output missing');
+        if (t.output !== undefined && !isStr(t.output)) e('output must be non-empty string'); // 選填：沒有就是純小測驗
         if (!Array.isArray(t.options)) return e('options must be array');
         if (!Number.isInteger(t.answer) || t.answer < 0 || t.answer >= t.options.length) e('answer out of options range');
       } else if (t.type === 'connect') {
@@ -72,6 +78,33 @@ function validateLevel(level) {
         (t.rules || []).forEach((r) => {
           if (r.kind !== 'equal' || !isStr(r.a) || !isStr(r.b) || !isStr(r.message)) e('invalid rule');
         });
+      } else if (t.type === 'match') {
+        if (!Array.isArray(t.items) || !Array.isArray(t.buckets) || !Array.isArray(t.answer)) return e('items/buckets/answer must be arrays');
+        if (t.items.length < 1 || !t.items.every(isStr)) e('items must be non-empty string[]');
+        if (t.buckets.length < 2 || !t.buckets.every(isStr)) e('buckets must have >= 2 strings');
+        if (t.answer.length !== t.items.length) e('answer length ' + t.answer.length + ' != items ' + t.items.length);
+        t.answer.forEach((b, k) => {
+          if (!Number.isInteger(b) || b < 0 || b >= t.buckets.length) e('answer[' + k + '] out of buckets range');
+        });
+      } else if (t.type === 'slider') {
+        const num = (v) => typeof v === 'number' && Number.isFinite(v);
+        if (!isStr(t.label)) e('label missing');
+        if (!num(t.min) || !num(t.max) || !num(t.step)) return e('min/max/step must be numbers');
+        if (t.min >= t.max) e('min must be < max');
+        if (t.step <= 0) return e('step must be > 0');
+        if (t.unit !== undefined && !isStr(t.unit)) e('unit must be non-empty string');
+        if (t.scene !== undefined && t.scene !== 'onion' && t.scene !== 'bar') e('scene must be onion|bar');
+        const onStep = (v) => Math.abs((v - t.min) / t.step - Math.round((v - t.min) / t.step)) < 1e-9;
+        const inRange = (v) => num(v) && v >= t.min && v <= t.max && onStep(v);
+        const a = t.answer;
+        if (num(a)) {
+          if (!inRange(a)) e('answer must be within min..max on a step');
+        } else if (a && typeof a === 'object') {
+          if (!num(a.min) || !num(a.max) || a.min > a.max) e('answer range must be {min<=max}');
+          else if (!inRange(a.min) || !inRange(a.max)) e('answer range must be within min..max on a step');
+        } else {
+          e('answer must be number or {min,max}');
+        }
       } else {
         e('unknown type ' + (t && t.type));
       }

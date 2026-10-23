@@ -56,6 +56,23 @@ function checkConnect(task, edges, ctx) {
   };
 }
 
+function checkMatch(task, assigned) {
+  const wrong = [];
+  task.answer.forEach((ans, i) => {
+    if (assigned[i] !== ans) wrong.push(i);
+  });
+  return { ok: wrong.length === 0, wrong };
+}
+
+// 數字相等（容許浮點誤差）或落在 {min,max} 區間（含端點）
+function checkSlider(task, value) {
+  const v = Number(value);
+  const EPS = 1e-9;
+  const a = task.answer;
+  if (typeof a === 'number') return { ok: Math.abs(v - a) < EPS };
+  return { ok: v >= a.min - EPS && v <= a.max + EPS };
+}
+
 function starsFor(wrong) {
   if (wrong === 0) return 3;
   if (wrong <= 2) return 2;
@@ -63,5 +80,5 @@ function starsFor(wrong) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { applyChip, checkFill, checkOrder, checkDiagnose, checkConnect, starsFor };
+  module.exports = { applyChip, checkFill, checkOrder, checkDiagnose, checkConnect, checkMatch, checkSlider, starsFor };
 }

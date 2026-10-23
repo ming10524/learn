@@ -10,6 +10,8 @@ function freshTaskState(task) {
     case 'order': return { sequence: [], feedback: null };
     case 'diagnose': return { choice: null, feedback: null };
     case 'connect': return { from: null, edges: [], feedback: null };
+    case 'match': return { assigned: Array(task.items.length).fill(null), selectedItem: null, feedback: null };
+    case 'slider': return { value: task.min, touched: false, feedback: null };
     default: return {};
   }
 }
@@ -68,18 +70,40 @@ function reduce(state, action, ctx) {
       if (!task || task.type !== 'connect') return state;
       if (locked) return state;
       return withTs({ edges: [], from: null, feedback: null });
+    case 'PICK_ITEM': {
+      if (!task || task.type !== 'match') return state;
+      if (locked) return state;
+      // 再點同一項＝取消選取；點已配對的項目可重選後改桶
+      return withTs({ selectedItem: ts.selectedItem === action.index ? null : action.index, feedback: null });
+    }
+    case 'PICK_BUCKET': {
+      if (!task || task.type !== 'match') return state;
+      if (locked || ts.selectedItem === null) return state;
+      const assigned = ts.assigned.slice();
+      assigned[ts.selectedItem] = action.index;
+      return withTs({ assigned, selectedItem: null, feedback: null });
+    }
+    case 'SET_SLIDER': {
+      if (!task || task.type !== 'slider') return state;
+      if (locked) return state;
+      return withTs({ value: Number(action.value), touched: true, feedback: null });
+    }
     case 'SUBMIT': {
       if (!task || locked) return state;
       // 尚未作答完：不算錯、不揭露解說
       const incomplete = task.type === 'fill' ? ts.filled.some((f) => f === null)
         : task.type === 'order' ? ts.sequence.length < task.items.length
         : task.type === 'diagnose' ? ts.choice === null
-        : task.type === 'connect' ? ts.edges.length === 0 : false;
+        : task.type === 'connect' ? ts.edges.length === 0
+        : task.type === 'match' ? ts.assigned.some((a) => a === null)
+        : task.type === 'slider' ? !ts.touched : false;
       if (incomplete) return withTs({ feedback: { ok: false, incomplete: true } });
       let result;
       if (task.type === 'fill') result = check.checkFill(task, ts.filled);
       else if (task.type === 'order') result = check.checkOrder(task, ts.sequence);
       else if (task.type === 'diagnose') result = check.checkDiagnose(task, ts.choice);
+      else if (task.type === 'match') result = check.checkMatch(task, ts.assigned);
+      else if (task.type === 'slider') result = check.checkSlider(task, ts.value);
       else result = check.checkConnect(task, ts.edges, task.ctx || {});
       if (!result.ok) {
         // 答錯只給提示，不揭露說明（explain 含答案）
@@ -95,6 +119,10 @@ function reduce(state, action, ctx) {
       if (next >= level.tasks.length) return { ...state, screen: 'result' };
       return { ...state, taskIndex: next, taskState: freshTaskState(level.tasks[next]) };
     }
+    case 'SHOW_ENDING':
+      // 只有總關（final）的結算畫面能進結尾
+      if (state.screen !== 'result' || !level || !level.final) return state;
+      return { ...state, screen: 'ending' };
     case 'OPEN_BLUEPRINT':
       return { ...state, returnScreen: state.screen, screen: 'blueprint' };
     case 'CLOSE_BLUEPRINT':

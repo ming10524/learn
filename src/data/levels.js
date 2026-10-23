@@ -2,17 +2,23 @@
 //   partName: string, blueprintFocus: string[],   // 本關高亮的藍圖節點 id
 //   story: string[],                              // 劇情卡，每張 ≤ 80 字
 //   teach: { text: string, yaml?: string }[],     // 教學卡
-//   tasks: Task[],                                // 1~3 題
+//   tasks: Task[],                                // 1~3 題；final 關卡 1~15 題
+//   final?: boolean,                              // 總關：結算畫面按「起飛」進結尾
 //   realWorld: string }                           // 一行真實指令
 // Task = TaskBody & {
-//   explain: string,   // 必填：答對後顯示的說明卡（教學重點），≤ 120 字
-//   hint?: string }    // 選填：答錯時的提示，≤ 80 字，不可直接說出答案
+//   explain: string,       // 必填：答對後顯示的說明卡（教學重點），≤ 120 字
+//   hint?: string,         // 選填：答錯時的提示，≤ 80 字，不可直接說出答案
+//   yamlSnippet?: string } // 選填（總關用）：答對後附加到「已部署 manifest」面板，≤ 15 行
 // TaskBody =
 //   { type:'fill', prompt, yaml: string /* 以 ___1___ 標空格 */, chips: string[], answer: string[] /* 依空格序 */ }
 // | { type:'order', prompt, items: string[], answer: number[] /* items 的正確索引順序 */ }
-// | { type:'diagnose', prompt, output: string /* 模擬 kubectl 輸出 */, options: string[], answer: number }
+// | { type:'diagnose', prompt, output?: string /* 模擬 kubectl 輸出；省略＝純小測驗 */, options: string[], answer: number }
 // | { type:'connect', prompt, nodes: string[] /* 藍圖節點 id */, edges: {from,to,kind:'own'|'ref'}[] /* 正解 */,
 //     rules?: Rule[], ctx?: { [path: string]: string } /* rules 比對用的靜態值，例如 {'svc.selector.app':'web'} */ }
+// | { type:'match', prompt, items: string[], buckets: string[] /* ≥ 2 */, answer: number[] /* 每個 item 的桶索引 */ }
+// | { type:'slider', prompt, label: string, min: number, max: number, step: number, unit?: string,
+//     answer: number | { min: number, max: number } /* 數字相等或落在區間（含端點）；須在 min..max 且對齊 step */,
+//     scene?: 'onion' /* 洋蔥旁顯示 value 隻皮克敏 */ | 'bar' /* 長條 */ }
 // Rule = { kind:'equal', a: string, b: string, message: string }   // 例如 selector 與 labels
 const LEVELS = [
   {
@@ -55,7 +61,7 @@ const LEVELS = [
         options: ['image 名稱打錯', '節點記憶體不夠', '程式啟動後當掉', 'Service 沒有建立'],
         answer: 0,
         explain: 'ImagePullBackOff 代表拉不到 image。仔細看：ngnix 應該是 nginx。改好 image 名稱再 apply 一次。',
-        hint: 'ImagePullBackOff 表示卡在哪一步？再對照 describe 裡的 Image 欄位，逐字看一遍。',
+        hint: 'STATUS 欄的名稱已經說出卡在哪個步驟，再回頭看一次輸出。',
       },
     ],
     realWorld: 'kubectl describe pod <name>',
@@ -92,7 +98,7 @@ const LEVELS = [
         prompt: '排出 Pod 從建立到結束依序經過的狀態。',
         items: ['Running', 'Pending', 'Succeeded / Failed', 'ContainerCreating'],
         answer: [1, 3, 0, 2],
-        explain: 'Pod 先是 Pending 等排程；排到節點後容器進入 ContainerCreating；啟動成功變 Running；結束時依結果變成 Succeeded 或 Failed。',
+        explain: 'kubectl 顯示的 STATUS：先是 Pending 等排程；排到節點後顯示 ContainerCreating；容器啟動成功變 Running；結束時 phase 依結果變成 Succeeded 或 Failed。',
       },
       {
         type: 'diagnose',

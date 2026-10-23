@@ -52,6 +52,14 @@ function createSave(storage) {
     return persist();
   }
 
+  // 通關：星數取最大值、記下 lastLevel，只寫一次 storage
+  function recordResult(levelId, stars) {
+    const prev = state.stars[levelId] || 0;
+    if (stars > prev) state.stars[levelId] = stars;
+    state.lastLevel = levelId;
+    return persist();
+  }
+
   function reset() {
     state = defaultSave();
     try {
@@ -62,7 +70,7 @@ function createSave(storage) {
   }
 
   readStorage();
-  return { load, recordStars, setLastLevel, reset };
+  return { load, recordStars, setLastLevel, recordResult, reset };
 }
 
 function unlockedCount(save, levels) {
