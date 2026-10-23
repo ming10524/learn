@@ -137,9 +137,9 @@ code.real {
 .card, .task { background: var(--bg-card); border-radius: 12px; padding: 14px; }
 .card .btn { margin-top: 8px; width: 100%; }
 .prompt { font-weight: 600; margin-top: 0; }
-pre.fill { line-height: 2.2; }
+pre.fill { line-height: 3.2; }
 .slot {
-  min-height: 32px; min-width: 56px; padding: 0 8px; margin: 0 2px;
+  min-height: 44px; min-width: 56px; padding: 0 8px; margin: 2px;
   background: #33493a; color: var(--text); border: 2px dashed var(--text-dim); border-radius: 6px;
   font: inherit; cursor: pointer; vertical-align: middle;
 }

@@ -202,7 +202,19 @@
       });
     }
     const full = app.querySelector('.bp-full svg');
-    if (full) panZoom = attachPanZoom(full);
+    if (full) {
+      panZoom = attachPanZoom(full);
+      // 拖曳超過 8px 後放開：吞掉接下來的一次 click，避免平移時誤開抽屜
+      let down = null;
+      full.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+      full.addEventListener('pointerup', (e) => {
+        if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 8) return;
+        down = null;
+        const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+        full.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => full.removeEventListener('click', swallow, { capture: true }), 0);
+      });
+    }
   }
 
   function dispatch(action) {

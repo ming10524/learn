@@ -144,9 +144,9 @@ code.real {
 .card, .task { background: var(--bg-card); border-radius: 12px; padding: 14px; }
 .card .btn { margin-top: 8px; width: 100%; }
 .prompt { font-weight: 600; margin-top: 0; }
-pre.fill { line-height: 2.2; }
+pre.fill { line-height: 3.2; }
 .slot {
-  min-height: 32px; min-width: 56px; padding: 0 8px; margin: 0 2px;
+  min-height: 44px; min-width: 56px; padding: 0 8px; margin: 2px;
   background: #33493a; color: var(--text); border: 2px dashed var(--text-dim); border-radius: 6px;
   font: inherit; cursor: pointer; vertical-align: middle;
 }
@@ -1347,7 +1347,19 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
       });
     }
     const full = app.querySelector('.bp-full svg');
-    if (full) panZoom = attachPanZoom(full);
+    if (full) {
+      panZoom = attachPanZoom(full);
+      // 拖曳超過 8px 後放開：吞掉接下來的一次 click，避免平移時誤開抽屜
+      let down = null;
+      full.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+      full.addEventListener('pointerup', (e) => {
+        if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 8) return;
+        down = null;
+        const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+        full.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => full.removeEventListener('click', swallow, { capture: true }), 0);
+      });
+    }
   }
 
   function dispatch(action) {
