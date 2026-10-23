@@ -1367,10 +1367,13 @@ function reduce(state, action, ctx) {
       if (state.screen !== 'result' || !level || !level.final) return state;
       return { ...state, screen: 'ending' };
     case 'OPEN_BLUEPRINT':
+      if (state.screen === 'intro') return state;
       return { ...state, returnScreen: state.screen, screen: 'blueprint' };
     case 'CLOSE_BLUEPRINT':
       return { ...state, screen: state.returnScreen || 'home', returnScreen: null };
     case 'OPEN_INTRO':
+      // 已在 intro／blueprint 上：忽略，避免 returnScreen 被覆蓋後回不去
+      if (state.screen === 'intro' || state.screen === 'blueprint') return state;
       return { ...state, returnScreen: state.screen, screen: 'intro' };
     case 'CLOSE_INTRO':
       return { ...state, screen: state.returnScreen || 'home', returnScreen: null };

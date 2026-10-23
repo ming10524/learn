@@ -196,6 +196,20 @@ test('故事介紹頁：OPEN_INTRO / CLOSE_INTRO 記住並回到來源畫面', (
   assert.equal(frozen.screen, 'home');
 });
 
+test('OPEN_INTRO 重入防呆：intro／blueprint 上忽略，從 level 開啟可回 level', () => {
+  const home = initialState([L], {});
+  const intro = run(home, { type: 'OPEN_INTRO' });
+  assert.equal(run(intro, { type: 'OPEN_INTRO' }), intro);
+  assert.equal(run(intro, { type: 'OPEN_BLUEPRINT' }), intro);
+  const bp = run(toTasks(), { type: 'OPEN_BLUEPRINT' });
+  assert.equal(run(bp, { type: 'OPEN_INTRO' }), bp);
+  let s = run(toTasks(), { type: 'OPEN_INTRO' });
+  assert.equal(s.screen, 'intro');
+  assert.equal(s.returnScreen, 'level');
+  s = run(s, { type: 'CLOSE_INTRO' });
+  assert.equal(s.screen, 'level');
+});
+
 // ---------- M1～M5：match、slider、純小測驗、總關、結尾 ----------
 const M = {
   id: 'M',
