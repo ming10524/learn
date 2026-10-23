@@ -86,7 +86,17 @@ function reduce(state, action, ctx) {
     case 'SET_SLIDER': {
       if (!task || task.type !== 'slider') return state;
       if (locked) return state;
-      return withTs({ value: Number(action.value), touched: true, feedback: null });
+      // clamp 到 min..max，並對齊 step（以 min 為基準）
+      const { min, max, step } = task;
+      let v = Number(action.value);
+      if (!Number.isFinite(v)) v = min;
+      v = Math.min(max, Math.max(min, v));
+      if (step > 0) {
+        v = min + Math.round((v - min) / step) * step;
+        if (v > max) v -= step;
+        v = Number(v.toFixed(10));
+      }
+      return withTs({ value: v, touched: true, feedback: null });
     }
     case 'SUBMIT': {
       if (!task || locked) return state;

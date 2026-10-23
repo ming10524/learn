@@ -279,6 +279,22 @@ test('slider：初始為 min；未 touched 為 incomplete；區間外算錯；�
   assert.equal(run2(s, { type: 'SET_SLIDER', value: 9 }), s, '答對後鎖住');
 });
 
+test('slider：SET_SLIDER clamp 到 min..max 並對齊 step', () => {
+  const S = { id: 'S', story: ['s'], teach: [{ text: 't' }], tasks: [
+    { type: 'slider', prompt: '', label: 'w', min: 0, max: 100, step: 10, answer: 50, explain: 'e' },
+  ] };
+  const c = { levels: [S], check };
+  const start = [{ type: 'START_LEVEL', levelId: 'S' }, { type: 'NEXT_CARD' }, { type: 'NEXT_CARD' }]
+    .reduce((st, a) => reduce(st, a, c), initialState([S], {}));
+  assert.equal(start.phase, 'task');
+  const val = (v) => reduce(start, { type: 'SET_SLIDER', value: v }, c).taskState.value;
+  assert.equal(val(150), 100, '超過 max 夾到 max');
+  assert.equal(val(-20), 0, '低於 min 夾到 min');
+  assert.equal(val(44), 40, '對齊 step（往下）');
+  assert.equal(val('46'), 50, '對齊 step（往上）、字串轉數字');
+  assert.equal(val('abc'), 0, '非數字當成 min');
+});
+
 test('純小測驗（diagnose 無 output）、final 關卡 SHOW_ENDING 只在 result 有效；非 final 無效', () => {
   const finish = (id) => {
     let s = run2(toM(id), { type: 'PICK_ITEM', index: 0 }, { type: 'PICK_BUCKET', index: 0 }, { type: 'PICK_ITEM', index: 1 }, { type: 'PICK_BUCKET', index: 1 },

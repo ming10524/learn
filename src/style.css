@@ -138,7 +138,7 @@ code.real {
 
 /* level */
 .level-head {
-  display: flex; align-items: center; gap: 8px; margin-bottom: 12px; height: 100px; padding: 4px 6px;
+  display: flex; align-items: center; gap: 8px; margin-bottom: 12px; min-height: 100px; padding: 4px 6px;
   border-radius: 10px; background: var(--bg-card) center / cover no-repeat; image-rendering: pixelated;
 }
 .level-head[data-area="1"] { background-image: var(--bg-1); }

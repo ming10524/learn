@@ -31,11 +31,11 @@ const LEVELS = [
     blueprintFocus: ['pod'],
     story: [
       '歐利馬的太空船撞上一顆陌生星球，零件散落一地。',
-      '他遇見一群會聽指揮的小生物：皮克敏。在這顆星球上，指揮牠們的規則叫做 Kubernetes。',
+      '他聽說這裡有一群會聽指揮的小生物：皮克敏。要找回雷達，得先懂指揮牠們的規則：Kubernetes。',
     ],
     teach: [
       {
-        text: '容器把程式和它需要的檔案打包成映像檔，搬到哪台機器跑都一樣。',
+        text: '映像檔把程式和它需要的檔案打包在一起；容器就是映像檔跑起來的樣子，搬到哪台機器跑都一樣。',
       },
       {
         text: 'Kubernetes 不直接管單一容器，而是管 Pod。Pod 是最小的部署單位，裡面放一個或多個容器。',
@@ -138,7 +138,7 @@ const LEVELS = [
     blueprintFocus: ['pod'],
     story: [
       '歐利馬撿到一支遙控器，一按下去皮克敏就有回應。這支遙控器就是 kubectl。',
-      '遙控器能切換頻道，對不同的叢集下指令。按錯頻道可就糟了！',
+      '通訊天線就在前方。遙控器能切換頻道，對不同叢集下指令，按錯頻道可就糟了！',
     ],
     teach: [
       {
@@ -159,14 +159,14 @@ const LEVELS = [
         type: 'fill',
         prompt: '切到正式環境 prod-tw，列出 namespace shop 的 Pod。',
         yaml: '$ kubectl config get-contexts\nCURRENT   NAME       CLUSTER    AUTHINFO   NAMESPACE\n*         kind-dev   kind-dev   kind-dev\n          prod-tw    prod-tw    admin      shop\n\n$ kubectl config ___1___ prod-tw\n$ kubectl get pods -n ___2___',
-        chips: ['use-context', 'set-context', 'get-contexts', 'shop', 'default', 'kube-system'],
+        chips: ['use-context', 'set-context', 'get-contexts', 'shop', 'default'],
         answer: ['use-context', 'shop'],
         explain: 'use-context 改的是 kubeconfig 的 current-context，之後每個指令都打到 prod-tw。set-context 只修改 context 內容，不會切換。下指令前先確認 context，避免誤動正式環境。',
         hint: '一個指令是「切換」，一個是「修改」，一個是「列出」。',
       },
       {
         type: 'fill',
-        prompt: '皮克敏剛重啟過。看它「上一次」當掉前的 log。',
+        prompt: '皮克敏裡的容器剛重啟過。看它「上一次」當掉前的 log。',
         yaml: '$ kubectl get pods -n shop\nNAME                   READY   STATUS    RESTARTS      AGE\napi-7d9f8c6b5d-x2k4p   1/1     Running   3 (40s ago)   10m\n\n$ kubectl logs ___1___ -n shop ___2___',
         chips: ['api-7d9f8c6b5d-x2k4p', 'api', '--previous', '--follow', '--all-containers'],
         answer: ['api-7d9f8c6b5d-x2k4p', '--previous'],
@@ -194,7 +194,7 @@ const LEVELS = [
     blueprintFocus: ['pod'],
     story: [
       '想練習指揮皮克敏，又不想碰正式環境？歐利馬決定先在自己的電腦上蓋一座迷你叢集。',
-      '三位工匠前來推薦：kind、minikube、k3d。挑一個順手的吧！',
+      '三位工匠推薦 kind、minikube、k3d。挑一個順手的，練熟了再去扛起落架！',
     ],
     teach: [
       {
@@ -217,7 +217,7 @@ const LEVELS = [
         options: ['kind', 'minikube', 'k3d', 'Docker Desktop 內建的 Kubernetes'],
         answer: 0,
         explain: 'kind 用容器模擬 Node，kind create cluster 一行就建好，設定檔還能宣告多個 Node。k3d 也用容器當 Node，但它跑的是 k3s 發行版。',
-        hint: '名字本身就是縮寫，拆開唸看看。',
+        hint: '比較每個工具的「設計初衷」：誰是給 Kubernetes 開發者自己用的？',
       },
       {
         type: 'diagnose',
@@ -290,7 +290,7 @@ const LEVELS = [
     blueprintFocus: ['pod', 'rs'],
     story: [
       '糟了！紅章魚蟲一口吞掉了皮克敏。這就是 Pod 掛掉的時候。',
-      '洋蔥會再生出新的皮克敏。不過歐利馬得先查清楚：牠是怎麼被吃掉的？',
+      '洋蔥會再生出新的皮克敏。歐利馬得先查清楚牠怎麼被吃掉的，才能從章魚蟲那裡搶回無線電。',
     ],
     teach: [
       {
@@ -369,7 +369,7 @@ const LEVELS = [
         yaml: 'containers:\n- name: web\n  image: registry.example.com/web:1.0\n  ___1___:\n    httpGet:\n      ___2___: /healthz\n      port: ___3___\n    periodSeconds: 10\n    failureThreshold: 3',
         chips: ['livenessProbe', 'readinessProbe', 'path', 'url', '8080', '80'],
         answer: ['livenessProbe', 'path', '8080'],
-        explain: '連續失敗 failureThreshold 次，kubelet 才重啟容器，這裡約 30 秒。要「重啟」用 liveness；readiness 只管流量。port 填容器實際聽的 port。',
+        explain: '連續失敗 failureThreshold 次，kubelet 才重啟容器，這裡約 30 秒（10 秒 × 3 次）。要「重啟」用 liveness；readiness 只管流量。port 填容器實際聽的 port。',
       },
       {
         type: 'diagnose',
@@ -401,7 +401,7 @@ const LEVELS = [
     blueprintFocus: ['deploy', 'rs', 'pod'],
     story: [
       '歐利馬找到紅色洋蔥！只要告訴洋蔥要幾隻，牠就會一直維持這個數量。',
-      '洋蔥就是 Deployment。章魚蟲吃掉一隻，洋蔥馬上補一隻回來。',
+      '洋蔥就是 Deployment。章魚蟲吃掉一隻，洋蔥馬上補一隻回來，推進器也搬得動了。',
     ],
     teach: [
       {
@@ -448,7 +448,7 @@ const LEVELS = [
         chips: ['matchLabels', 'labels', 'selector', 'web', 'nginx'],
         answer: ['matchLabels', 'web'],
         explain: 'apps/v1 的 Deployment 必須寫 selector，而且要選得到 template 的 labels。selector 建立後不能修改，一開始就要想好。',
-        hint: 'selector 底下用來「比對 label」的欄位叫什麼？labels 要和它對上。',
+        hint: 'selector 有一種最簡單的 key: value 寫法。template 的 label 要被 selector 選中。',
       },
     ],
     realWorld: 'kubectl get deploy,rs,pods -l app=web',
@@ -523,7 +523,7 @@ const LEVELS = [
     blueprintFocus: ['internet', 'gw', 'route', 'svc'],
     story: [
       '森林外傳來求救訊號，卻找不到入口。黃皮克敏在森林邊緣蓋起一座大門。',
-      '大門負責接訊號，門口的路標決定訊號要走哪一座橋（Service）。',
+      '大門負責接訊號，路標決定訊號走哪座橋（Service）。訊號接收器就在門後！',
     ],
     teach: [
       {
@@ -575,12 +575,12 @@ const LEVELS = [
     partName: '儲物艙',
     blueprintFocus: ['ns'],
     story: [
-      '森林裡的皮克敏越來越多，全擠在一起，歐利馬分不清誰在做什麼。',
+      '皮克敏越來越多，全擠在一起。歐利馬連儲物艙被誰扛走都分不清。',
       '他把森林劃成幾個營地（Namespace），再幫每隻皮克敏掛上名牌（Label）。',
     ],
     teach: [
       {
-        text: 'Namespace 把叢集切成幾個區塊。同一個 Namespace 內名稱不能重複，不同 Namespace 可以同名。',
+        text: 'Namespace 把叢集切成幾個區塊。同一個 Namespace 內，同種資源不能同名；不同 Namespace 可以同名。',
         yaml: 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: web',
       },
       {
@@ -615,9 +615,9 @@ const LEVELS = [
         type: 'diagnose',
         prompt: '同事說 Pod 已經建好，你卻什麼都看不到。最可能的原因是？',
         output: '$ kubectl get pods\nNo resources found in default namespace.',
-        options: ['Pod 建在別的 Namespace', 'Pod 已經被刪掉', 'kubectl 版本太舊', '節點離線'],
+        options: ['Pod 建在別的 Namespace', 'Pod 還在 Pending，所以列不出來', 'kubectl 版本太舊', '節點離線'],
         answer: 0,
-        explain: '沒加 -n 時，kubectl 只看目前 context 的 Namespace。先用 kubectl get pods -A 全部找一次，再用 -n 指定，或用 kubectl config set-context 切換預設值。',
+        explain: 'kubectl 沒加 -n 只看目前 context 的 Namespace。用 -A 全部找、-n 指定，或用 kubectl config set-context --current --namespace=web 切換預設值。',
         hint: '輸出最後幾個字說明 kubectl 剛剛找的是哪裡。',
       },
     ],
@@ -675,7 +675,7 @@ const LEVELS = [
         options: ['log-agent 還在跑，Pod 不會結束', '主程式失敗，要看 logs', 'Job 的 backoffLimit 太小', '節點資源不足'],
         answer: 0,
         explain: 'containers 裡的容器全部結束，Pod 才會結束；log-agent 一直在跑，Job 就完成不了。改成 native sidecar，主程式結束後 kubelet 會停掉它。',
-        hint: '1/2 代表兩個容器只有一個還在。還在跑的是哪一個？',
+        hint: '主程式已經跑完。想想看：Pod 要等哪些容器結束，才算結束？',
       },
     ],
     realWorld: 'kubectl logs <pod> -c log-agent',
@@ -689,7 +689,7 @@ const LEVELS = [
     partName: '方向舵',
     blueprintFocus: ['deploy'],
     story: [
-      '歐利馬走進森之臍。這裡的皮克敏要換一批新裝備，但工作不能停。',
+      '歐利馬走進森之臍，找到太空船的方向舵。這裡的皮克敏要換新裝備，工作卻不能停。',
       '一次全換、一批一批換、兩隊輪班、先派幾隻試水溫：換法有好幾種。',
     ],
     teach: [
@@ -777,7 +777,7 @@ const LEVELS = [
         answer: 25,
         scene: 'bar',
         explain: 'maxSurge 與 maxUnavailable 預設都是 25%。replicas 4 時，更新中最多 5 個 Pod、至少 3 個可用。也可以寫整數，例如 maxSurge: 1。',
-        hint: '想成四等分中的一份。',
+        hint: 'maxSurge 與 maxUnavailable 的預設值相同，都寫成百分比。',
       },
       {
         type: 'slider',
@@ -817,15 +817,15 @@ const LEVELS = [
     blueprintFocus: ['svc', 'deploy'],
     story: [
       '歐利馬養了兩隊皮克敏：藍隊在值班，綠隊在旁邊換好新裝備待命。',
-      '黃皮克敏只要把橋（Service）從藍隊移到綠隊，訊號就一口氣換邊。',
+      '黃皮克敏只要把橋（Service）從藍隊移到綠隊，訊號就一口氣換邊，備用電池也接上了。',
     ],
     teach: [
       {
         text: 'Blue/Green 用兩組 Deployment：web-blue 跑舊版、web-green 跑新版，Pod 用 version 標籤區分。',
-        yaml: 'kind: Deployment\nmetadata:\n  name: web-green\nspec:\n  selector:\n    matchLabels: {app: web, version: green}\n  template:\n    metadata:\n      labels: {app: web, version: green}',
+        yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web-green\nspec:\n  selector:\n    matchLabels: {app: web, version: green}\n  template:\n    metadata:\n      labels: {app: web, version: green}',
       },
       {
-        text: '兩組 Deployment 的 selector 都要帶 version，不要互相重疊，否則兩個控制器會搶同一批 Pod。',
+        text: '兩組 Deployment 的 selector 都要帶 version，不要互相重疊，否則兩個控制器會互相干擾。',
       },
       {
         text: 'Service 的 selector 寫 version: blue 時流量全到藍隊；改成 green 就一次切到綠隊。',
@@ -885,7 +885,7 @@ const LEVELS = [
     partName: '探測器',
     blueprintFocus: ['route', 'svc'],
     story: [
-      '前面的路不知道安不安全。歐利馬先派少數皮克敏走新路，大部分照舊。',
+      '前面的路不知道安不安全。歐利馬帶著探測器，先派少數皮克敏走新路，大部分照舊。',
       '新路沒問題，就一點一點加人；有問題，馬上全部叫回來。',
     ],
     teach: [
@@ -897,10 +897,10 @@ const LEVELS = [
         yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: web\nspec:\n  parentRefs:\n  - name: web-gw\n  rules:\n  - backendRefs:\n    - {name: web-stable, port: 80, weight: 90}\n    - {name: web-canary, port: 80, weight: 10}',
       },
       {
-        text: '只靠一個 Service 時，比例取決於 Pod 數，例如 9 舊 1 新。用 weight 就和 Pod 數脫鉤。',
+        text: '只靠一個 Service 時，比例大致取決於 Pod 數，例如 9 舊 1 新。用 weight 就和 Pod 數脫鉤。',
       },
       {
-        text: '觀察錯誤率與延遲，沒問題再調成 50/50、0/100。weight 設 0 的後端不會收到流量。',
+        text: '觀察錯誤率與延遲，沒問題再調成 50／50、0／100。weight 設 0 的後端不會收到流量。',
       },
     ],
     tasks: [
@@ -920,7 +920,7 @@ const LEVELS = [
         type: 'fill',
         prompt: '補上空格，把 10% 流量分給新版 web-canary。',
         yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: web\nspec:\n  parentRefs:\n  - name: web-gw\n  rules:\n  - backendRefs:\n    - name: web-stable\n      port: 80\n      ___1___: 90\n    - name: ___2___\n      port: 80\n      weight: 10',
-        chips: ['weight', 'replicas', 'percent', 'web-canary', 'web-stable', 'web-gw'],
+        chips: ['weight', 'replicas', 'percent', 'web-canary', 'web-gw'],
         answer: ['weight', 'web-canary'],
         explain: 'backendRefs 的 name 是 Service 名稱，不是 Deployment 或 Gateway。分流發生在 Gateway 實作層，和兩邊各有幾個 Pod 無關。',
         hint: '分流比例寫在 backendRefs 底下；第二個後端要指向新版的 Service。',
@@ -946,7 +946,7 @@ const LEVELS = [
     blueprintFocus: ['pod'],
     story: [
       '泉水邊，藍皮克敏把撿來的東西放進口袋。一跌倒再爬起來，口袋就空了。',
-      '歐利馬要幫牠們準備一個不會跟著跌倒消失的置物籃。',
+      '歐利馬要幫牠們準備一個不會跟著跌倒消失的置物籃，順便修好太空船的水循環槽。',
     ],
     teach: [
       {
@@ -968,7 +968,7 @@ const LEVELS = [
         type: 'fill',
         prompt: '補上空格，把一個空的暫存空間掛到 /cache。',
         yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27\n    volumeMounts:\n    - name: cache\n      ___1___: /cache\n  volumes:\n  - name: cache\n    ___2___: {}',
-        chips: ['mountPath', 'path', 'mountDir', 'emptyDir', 'hostPath', 'configMap'],
+        chips: ['mountPath', 'path', 'emptyDir', 'hostPath', 'configMap'],
         answer: ['mountPath', 'emptyDir'],
         explain: 'volumeMounts 的 name 要對到 volumes 的 name。emptyDir 可以加 medium: Memory 改用記憶體（tmpfs），速度快，但寫入的檔案會算進容器的記憶體用量。',
         hint: '先找「掛在哪個路徑」的欄位，再想哪種 Volume 跟著 Pod 一起出生、一開始是空的。',
@@ -999,7 +999,7 @@ const LEVELS = [
     blueprintFocus: ['cm', 'pod'],
     story: [
       '泉水邊立著一塊告示牌，寫著皮克敏的工作設定：日誌要記多細、用哪種模式。',
-      '設定寫在牌子上，換設定就不用重新打包映像檔。',
+      '設定寫在牌子上，換設定就不用重新打包映像檔。牌子背面，竟然夾著太空船的航行日誌！',
     ],
     teach: [
       {
@@ -1021,7 +1021,7 @@ const LEVELS = [
         type: 'fill',
         prompt: 'web 容器要把 web-config 的每個 key 都變成環境變數。補上空格。',
         yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27\n    ___1___:\n    - ___2___:\n        name: web-config',
-        chips: ['envFrom', 'env', 'valueFrom', 'configMapRef', 'configMapKeyRef', 'secretRef'],
+        chips: ['envFrom', 'env', 'configMapRef', 'configMapKeyRef', 'secretRef'],
         answer: ['envFrom', 'configMapRef'],
         explain: 'envFrom 一次匯入全部 key，key 名稱直接當環境變數名稱。只要單一 key 時，改用 env[].valueFrom.configMapKeyRef，指定 name 與 key。',
         hint: '一個欄位負責「整包匯入」，另一個說明來源是 ConfigMap。',
@@ -1030,7 +1030,7 @@ const LEVELS = [
         type: 'fill',
         prompt: '把 web-config 掛成檔案，放在 /etc/web 底下。補上空格。',
         yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27\n    volumeMounts:\n    - name: config\n      mountPath: ___1___\n  volumes:\n  - name: config\n    ___2___:\n      name: web-config',
-        chips: ['/etc/web', 'web-config', 'configMap', 'configMapRef', 'emptyDir', 'secret'],
+        chips: ['/etc/web', 'web-config', 'configMap', 'configMapRef', 'secret'],
         answer: ['/etc/web', 'configMap'],
         explain: 'Volume 型別叫 configMap，envFrom 才用 configMapRef。掛載後每個 key 是一個檔案，例如 /etc/web/LOG_LEVEL。用 subPath 掛的單一檔案不會自動更新。',
         hint: 'mountPath 寫的是容器裡的路徑。Volume 型別和 envFrom 的欄位名稱很像，但不一樣。',
@@ -1047,8 +1047,8 @@ const LEVELS = [
     partName: '保險箱',
     blueprintFocus: ['secret', 'pod'],
     story: [
-      '歐利馬找到一個小盒子，裡面放著飛船的啟動密碼。',
-      '盒子上貼著一串看不懂的字。他得想清楚：這盒子真的鎖住了嗎？',
+      '歐利馬撿回太空船的保險箱，裡面放著飛船的啟動密碼。',
+      '箱子上貼著一串看不懂的字。他得想清楚：這箱子真的鎖住了嗎？',
     ],
     teach: [
       {
@@ -1083,7 +1083,7 @@ const LEVELS = [
         type: 'fill',
         prompt: '補上空格：建立一般用途的 Secret，密碼直接寫明文，交給 API Server 編碼。',
         yaml: 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: web-secret\ntype: ___1___\n___2___:\n  DB_PASSWORD: change-me',
-        chips: ['Opaque', 'Generic', 'Secret', 'stringData', 'data', 'plainData'],
+        chips: ['Opaque', 'Generic', 'stringData', 'data', 'plainData'],
         answer: ['Opaque', 'stringData'],
         explain: 'Opaque 是一般用途的 Secret 型別。stringData 是唯寫欄位，讀回來只會看到編碼後的 data。同一個 key 兩邊都寫時，以 stringData 為準。',
         hint: '一般用途的型別名稱是什麼？哪個欄位接受還沒編碼的字串？',
@@ -1101,7 +1101,7 @@ const LEVELS = [
     blueprintFocus: ['pvc', 'pv', 'sc'],
     story: [
       '泉水底下有一座倉庫。皮克敏搬家時，倉庫裡的東西不能跟著消失。',
-      '歐利馬填一張申請單，倉庫管理員就會分一格空間給牠。',
+      '歐利馬填一張申請單，倉庫管理員就分一格空間給牠。太空船的資料磁碟也藏在倉庫裡。',
     ],
     teach: [
       {
@@ -1128,13 +1128,13 @@ const LEVELS = [
           { from: 'sc', to: 'pv', kind: 'own' },
         ],
         explain: 'StorageClass 依 PVC 的申請動態建出 PV，PVC 再和 PV 一對一綁定。Pod 只在 volumes 寫 persistentVolumeClaim.claimName，不直接碰 PV。',
-        hint: '從申請單和倉庫管理員出發，兩條箭頭都指向實際的那塊空間。',
+        hint: '誰提出申請、誰負責生出空間？箭頭從主動的一方出發。',
       },
       {
         type: 'fill',
         prompt: '要一塊 5Gi、單一節點讀寫的空間，由名為 standard 的 StorageClass 自動建立。補上空格。',
         yaml: 'apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: data\nspec:\n  accessModes: [___1___]\n  ___2___: standard\n  resources:\n    requests:\n      storage: 5Gi',
-        chips: ['ReadWriteOnce', 'ReadWriteMany', 'ReadOnlyMany', 'storageClassName', 'storageClass', 'provisioner'],
+        chips: ['ReadWriteOnce', 'ReadWriteMany', 'ReadOnlyMany', 'storageClassName', 'storageClass'],
         answer: ['ReadWriteOnce', 'storageClassName'],
         explain: 'ReadWriteOnce 限制的是節點，同一節點上的多個 Pod 仍能同時寫入；要限定單一 Pod，用 ReadWriteOncePod。省略 storageClassName 時，會用叢集的預設 StorageClass。',
         hint: '存取模式看「幾個節點、能不能寫」；另一個欄位要指名 StorageClass。',
@@ -1152,7 +1152,7 @@ const LEVELS = [
     blueprintFocus: ['sts', 'pod', 'pvc'],
     story: [
       '有些藍皮克敏負責看守倉庫，每隻都有固定的名字和自己的背包。',
-      '洋蔥生出來的皮克敏都一樣。這次歐利馬需要會記名字的隊伍。',
+      '洋蔥生出來的皮克敏都一樣。這次歐利馬需要會記名字的隊伍，幫他搬回船員座椅。',
     ],
     teach: [
       {
@@ -1174,7 +1174,7 @@ const LEVELS = [
         type: 'fill',
         prompt: '補上空格：建立 headless Service，並讓每個 Pod 各有一個 PVC。',
         yaml: 'apiVersion: v1\nkind: Service\nmetadata: {name: web}\nspec:\n  clusterIP: ___1___\n  selector: {app: web}\n---\napiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: web}\nspec:\n  serviceName: web\n  ___2___:\n  - metadata: {name: data}\n    spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}',
-        chips: ['None', '0.0.0.0', 'Headless', 'volumeClaimTemplates', 'volumes', 'persistentVolumeClaim'],
+        chips: ['None', '0.0.0.0', 'Headless', 'volumeClaimTemplates', 'volumes'],
         answer: ['None', 'volumeClaimTemplates'],
         explain: 'clusterIP: None 讓 Service 不分配虛擬 IP，DNS 直接回傳各 Pod 的 IP，web-0.web 才會指到固定那一隻。模板產生的 PVC 名稱是「模板名-Pod 名」，例如 data-web-0。',
         hint: '第一格要讓 Service 沒有虛擬 IP；第二格是「每個 Pod 各一份」的申請單模板。',
@@ -1203,7 +1203,7 @@ const LEVELS = [
     blueprintFocus: ['pod'],
     story: [
       '一隻紅皮克敏吃太多花蜜，突然倒地不起。旁邊的紅章魚蟲在偷笑。',
-      '歐利馬決定幫每隻皮克敏訂好「至少要吃」和「最多能吃」。',
+      '歐利馬決定幫每隻皮克敏訂好「至少要吃」和「最多能吃」，再去扛回散熱片。',
     ],
     teach: [
       {
@@ -1261,7 +1261,7 @@ const LEVELS = [
     blueprintFocus: ['lr', 'quota', 'ns'],
     story: [
       '泉水邊的部落定了規矩：每隻皮克敏有預設的飯量，整個部落也有總配額。',
-      '有人忘了報飯量，部落長會自動幫牠補上。',
+      '有人忘了報飯量，部落長會自動幫牠補上。部落長還守著太空船的限流閥。',
     ],
     teach: [
       {
@@ -1296,7 +1296,7 @@ const LEVELS = [
         type: 'fill',
         prompt: '補上空格：容器沒寫 resources 時，自動補上 requests 與 limits。',
         yaml: 'apiVersion: v1\nkind: LimitRange\nmetadata:\n  name: defaults\nspec:\n  limits:\n  - type: Container\n    ___1___:\n      cpu: 100m\n      memory: 128Mi\n    ___2___:\n      cpu: 500m\n      memory: 256Mi',
-        chips: ['defaultRequest', 'default', 'hard', 'max', 'requests', 'limits'],
+        chips: ['defaultRequest', 'default', 'hard', 'max', 'requests'],
         answer: ['defaultRequest', 'default'],
         explain: 'defaultRequest 補 requests，default 補 limits。容器只寫 limits 沒寫 requests 時，requests 直接等於 limits。hard 是 ResourceQuota 的欄位。',
         hint: '數字小的那組是排程用的保證量，數字大的是上限。',
@@ -1314,7 +1314,7 @@ const LEVELS = [
     blueprintFocus: ['metrics'],
     story: [
       '歐利馬想知道每隻皮克敏有多累，但遙控器上的體力表一片空白。',
-      '原來要先在叢集裡裝一台測量儀。',
+      '原來要先在叢集裡裝一台測量儀，太空船的儀表板才會亮起來。',
     ],
     teach: [
       {
@@ -1349,7 +1349,7 @@ const LEVELS = [
       {
         type: 'diagnose',
         prompt: 'HPA 要依 CPU 使用率擴縮。少了哪個元件，HPA 就拿不到指標？',
-        options: ['metrics-server', 'kube-proxy', 'CoreDNS', 'etcd'],
+        options: ['metrics-server', 'kube-proxy', 'CoreDNS', 'kube-scheduler'],
         answer: 0,
         explain: 'HPA 控制器透過 Metrics API 讀 Pod 用量。使用率是「實際用量 ÷ requests」，所以 Pod 也要設 CPU requests，否則算不出百分比。',
         hint: '回想 kubectl top 的資料來源。',
@@ -1367,7 +1367,7 @@ const LEVELS = [
     blueprintFocus: ['hpa', 'deploy'],
     story: [
       '午後花蜜大豐收，搬運的皮克敏忙不過來。',
-      '歐利馬設下規則：太忙就自動多生幾隻，閒下來再收回洋蔥。',
+      '歐利馬設下規則：太忙就自動多生幾隻，閒下來再收回洋蔥。大家合力抬回增壓器！',
     ],
     teach: [
       {
@@ -1387,7 +1387,7 @@ const LEVELS = [
     tasks: [
       {
         type: 'slider',
-        prompt: '希望每個 Pod 的平均 CPU 使用率維持在一半左右。averageUtilization 拉到多少？',
+        prompt: 'web 的 CPU requests 是 200m，希望每個 Pod 平均用量維持在約 100m。averageUtilization 拉到多少？',
         label: 'averageUtilization',
         min: 0,
         max: 100,
@@ -1396,13 +1396,13 @@ const LEVELS = [
         answer: 50,
         scene: 'bar',
         explain: '目前 4 個 Pod、平均 80%，目標 50%：ceil(4 × 80 ÷ 50) = 7 個。目標設太低會太早擴容、浪費資源；設太高會來不及應付尖峰。',
-        hint: '「一半」換成百分比是多少？',
+        hint: '使用率的分母是 requests，不是 Node 的整顆 CPU。',
       },
       {
         type: 'fill',
         prompt: '補上空格：HPA 指向 web Deployment，最少 2 個、最多 10 個。',
         yaml: 'apiVersion: ___1___\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: web\nspec:\n  ___2___:\n    apiVersion: apps/v1\n    kind: Deployment\n    name: web\n  minReplicas: 2\n  ___3___: 10\n  metrics:\n  - type: Resource\n    resource: {name: cpu, target: {type: Utilization, averageUtilization: 50}}',
-        chips: ['autoscaling/v2', 'autoscaling/v1', 'apps/v1', 'scaleTargetRef', 'targetRef', 'maxReplicas', 'replicas'],
+        chips: ['autoscaling/v2', 'autoscaling/v1', 'apps/v1', 'scaleTargetRef', 'targetRef', 'maxReplicas'],
         answer: ['autoscaling/v2', 'scaleTargetRef', 'maxReplicas'],
         explain: 'autoscaling/v1 只支援 CPU，v2 才有 metrics 陣列，能組合記憶體與自訂指標。HPA 接手後，Deployment 的 replicas 由它決定，手動改會被蓋掉。',
         hint: '要寫 metrics 陣列，得選較新的 API 版本。',
@@ -1420,21 +1420,21 @@ const LEVELS = [
     blueprintFocus: ['pod'],
     story: [
       '有些皮克敏的背包總是太大或太小。歐利馬不想多生，只想幫每隻換合身的背包。',
-      '這次調的是每一隻的飯量，不是隻數。',
+      '這次調的是每一隻的飯量，不是隻數。合身的皮克敏才扛得動調壓閥。',
     ],
     teach: [
       {
-        text: 'VerticalPodAutoscaler（VPA）依歷史用量建議或調整 requests。HPA 增減 Pod 數量，VPA 調整每個 Pod 的大小。',
+        text: 'VPA 依歷史用量建議或調整 requests（limits 依比例跟著調）。HPA 增減 Pod 數量，VPA 調整每個 Pod 的大小。',
       },
       {
         text: 'VPA 不是內建資源，要另外安裝 Kubernetes autoscaler 專案的元件。updateMode 決定它做到哪一步。',
         yaml: 'apiVersion: autoscaling.k8s.io/v1\nkind: VerticalPodAutoscaler\nmetadata:\n  name: web\nspec:\n  targetRef:\n    apiVersion: apps/v1\n    kind: Deployment\n    name: web\n  updatePolicy:\n    updateMode: "Off"',
       },
       {
-        text: 'Off 只給建議；Initial 只在 Pod 建立時套用；Recreate 會驅逐 Pod，用新值重建。舊名稱 Auto 目前行為和 Recreate 相同。',
+        text: 'Off 只給建議；Initial 只在建立 Pod 時套用；Recreate 驅逐 Pod 重建。Auto 已棄用，行為同 Recreate。',
       },
       {
-        text: 'Kubernetes 1.33 起，in-place Pod resize 進入 beta：透過 resize 子資源改 CPU、記憶體，不必重建 Pod。',
+        text: 'in-place Pod resize 在 1.33 進入 beta、1.35 正式 GA：透過 resize 子資源改 CPU、記憶體，不必重建 Pod。',
       },
     ],
     tasks: [
@@ -1443,7 +1443,7 @@ const LEVELS = [
         prompt: '想先看 VPA 建議多少，完全不動正在跑的 Pod。updateMode 選哪個？',
         options: ['Off', 'Initial', 'Recreate', 'Auto'],
         answer: 0,
-        explain: 'Off 只把建議寫進 VPA 的 status，用 kubectl describe vpa 查看。很多團隊先跑一陣子 Off，確認建議合理，再改成 Initial 或 Recreate。',
+        explain: 'Off 只把建議寫進 VPA 的 status，用 kubectl describe vpa 查看。先跑一陣子 Off 確認建議合理，再改成 Initial、Recreate 或 InPlaceOrRecreate。',
         hint: '要的是「只看，不動手」。',
       },
       {
@@ -1471,7 +1471,7 @@ const LEVELS = [
     partName: '門禁卡',
     blueprintFocus: ['sa', 'role', 'rb'],
     story: [
-      '最終試煉的入口有一道閘門，只讓帶著通行證的皮克敏通過。',
+      '最終試煉的入口有一道閘門，只有拿到門禁卡的皮克敏才能通過。',
       '黃皮克敏負責通訊。歐利馬要決定誰能看、誰能改，誰什麼都不能碰。',
     ],
     teach: [
@@ -1492,7 +1492,7 @@ const LEVELS = [
     tasks: [
       {
         type: 'connect',
-        prompt: '把通行證接起來：RoleBinding 參照 Role 與 ServiceAccount，Pod 帶著 ServiceAccount 出門。',
+        prompt: '把通行證接起來：RoleBinding 指向 Role 與 ServiceAccount，ServiceAccount 再把身分交給 Pod。',
         nodes: ['role', 'rb', 'sa', 'pod'],
         edges: [
           { from: 'rb', to: 'role', kind: 'ref' },
@@ -1538,7 +1538,7 @@ const LEVELS = [
     blueprintFocus: ['ns', 'pod'],
     story: [
       '洞窟深處瀰漫毒氣。沒穿防護裝的皮克敏，一進去就會被擋下來。',
-      '紅皮克敏排好隊，歐利馬要先確認每隻都扣好安全扣。',
+      '紅皮克敏排好隊。歐利馬要先替每隻罩上防護罩，扣好安全扣。',
     ],
     teach: [
       {
@@ -1552,7 +1552,7 @@ const LEVELS = [
         text: '三種模式：enforce 違規就拒絕建立 Pod；warn 只回警告給使用者；audit 寫進稽核日誌。三者可設不同等級。',
       },
       {
-        text: 'restricted 要求容器：不以 root 執行、禁止提權、丟掉所有 capabilities、使用 RuntimeDefault seccomp。',
+        text: 'restricted 要求非 root、禁提權、丟掉所有 capabilities、seccomp 用 RuntimeDefault 或 Localhost。',
         yaml: 'securityContext:\n  runAsNonRoot: true\n  allowPrivilegeEscalation: false\n  capabilities:\n    drop: ["ALL"]\n  seccompProfile:\n    type: RuntimeDefault',
       },
     ],
@@ -1600,7 +1600,7 @@ const LEVELS = [
     partName: '機械臂',
     blueprintFocus: ['helm'],
     story: [
-      '最後一批零件要一次組裝。歐利馬不想一個一個搬，想把整套打包好。',
+      '最後要裝上機械臂，零件一大批。歐利馬不想一個一個搬，想把整套打包好。',
       '藍皮克敏扛來一本組裝手冊：同一份藍圖，換幾個參數就能用在不同地方。',
     ],
     teach: [
@@ -1636,7 +1636,7 @@ const LEVELS = [
         chips: ['install', 'values.yaml', 'upgrade', 'Chart.yaml', 'create', 'apply'],
         answer: ['install', 'values.yaml', 'upgrade'],
         explain: 'Chart.yaml 描述 chart 本身的名稱與版本，不是給 -f 用的設定值。CI 裡常直接寫 helm upgrade --install，第一次和之後都用同一行。',
-        hint: '-f 吃的是「可調整的值」那份檔案。',
+        hint: '兩份 YAML：一份描述 chart 自己，一份留給使用者覆寫。',
       },
       {
         type: 'diagnose',
@@ -1693,7 +1693,7 @@ const LEVELS = [
       },
       {
         type: 'slider',
-        prompt: '前台 web 跑 nginx:1.27。要撐住流量，倒一隻也照常服務。規格書寫 3 個副本，把洋蔥拉到對的數量。',
+        prompt: '前台 web 跑 nginx:1.27。平常 2 隻就夠，但要「倒一隻也照常撐住」。把洋蔥拉到對的數量。',
         label: 'replicas',
         min: 0,
         max: 6,
@@ -1701,7 +1701,7 @@ const LEVELS = [
         answer: 3,
         scene: 'onion',
         explain: 'web Deployment 是架構最前面的工作負載，Gateway 進來的流量最後都落在這幾個 Pod。容器先寫好 requests.cpu，後面的 HPA 才算得出 CPU 使用率。',
-        hint: '回頭看規格書寫的副本數。',
+        hint: '平常需要的數量，再多留一隻備援。',
         yamlSnippet: 'apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web, namespace: shop}\nspec:\n  replicas: 3\n  selector: {matchLabels: {app: web}}\n  template:\n    metadata: {labels: {app: web}}\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27\n        ports: [{containerPort: 80}]\n        resources: {requests: {cpu: 100m}}',
       },
       {
@@ -1776,23 +1776,23 @@ const LEVELS = [
           { from: 'sts', to: 'pod', kind: 'own' },
           { from: 'pvc', to: 'pv', kind: 'own' },
         ],
-        explain: 'db 是架構最底層。StatefulSet 直接擁有 Pod，Pod 名稱固定為 db-0；再配上 clusterIP: None 的 headless Service db，api 就能用 db-0.db 找到它。',
+        explain: 'db 是架構最底層。StatefulSet 直接擁有 Pod，名稱固定為 db-0；PVC 綁定 PV 保存資料。再配上 clusterIP: None 的 headless Service db，api 就能用 db-0.db 找到它。',
         hint: '這裡少了 ReplicaSet 那一層。儲存鏈是「申請單」指向「實際空間」。',
         yamlSnippet: 'apiVersion: v1\nkind: Service\nmetadata: {name: db, namespace: shop}\nspec:\n  clusterIP: None\n  selector: {app: db}\n  ports: [{port: 5432}]',
       },
       {
         type: 'fill',
         prompt: '補上 db 的 StatefulSet：對上 headless Service，並讓每個 Pod 自動申請一張自己的 PVC。',
-        yaml: 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: db, namespace: shop}\nspec:\n  serviceName: ___1___\n  selector: {matchLabels: {app: db}}\n  template:\n    metadata: {labels: {app: db}}\n    spec:\n      containers:\n      - name: db\n        image: postgres:17\n        volumeMounts: [{name: data, mountPath: /var/lib/postgresql}]\n  ___2___:\n  - metadata: {name: data}',
+        yaml: 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: db, namespace: shop}\nspec:\n  serviceName: ___1___\n  selector: {matchLabels: {app: db}}\n  template:\n    metadata: {labels: {app: db}}\n    spec:\n      containers:\n      - name: db\n        image: postgres:17\n        volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data, subPath: pgdata}]\n  ___2___:\n  - metadata: {name: data}',
         chips: ['db', 'volumeClaimTemplates', 'volumes', 'web', 'persistentVolumeClaim'],
         answer: ['db', 'volumeClaimTemplates'],
         explain: 'volumeClaimTemplates 幫 db-0 建出 PVC data-db-0。Pod 重建時依名字掛回同一張 PVC，資料不會丟。刪除或縮容 StatefulSet 時，PVC 預設保留。',
         hint: 'serviceName 填上一步那個 headless Service；儲存要每個 Pod 各一張，選會自動複製的欄位。',
-        yamlSnippet: 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: db, namespace: shop}\nspec:\n  serviceName: db\n  selector: {matchLabels: {app: db}}\n  template:\n    metadata: {labels: {app: db}}\n    spec:\n      containers:\n      - name: db\n        image: postgres:17\n        env: [{name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: shop-secret, key: POSTGRES_PASSWORD}}}]\n        volumeMounts: [{name: data, mountPath: /var/lib/postgresql}]\n  volumeClaimTemplates: [{metadata: {name: data}, spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}}]',
+        yamlSnippet: 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: db, namespace: shop}\nspec:\n  serviceName: db\n  selector: {matchLabels: {app: db}}\n  template:\n    metadata: {labels: {app: db}}\n    spec:\n      containers:\n      - name: db\n        image: postgres:17\n        env: [{name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: shop-secret, key: POSTGRES_PASSWORD}}}]\n        volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data, subPath: pgdata}]\n  volumeClaimTemplates: [{metadata: {name: data}, spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}}]',
       },
       {
         type: 'slider',
-        prompt: 'web 交給 HPA 自動調整，minReplicas 是 3。壓測：每隻 web 撐 200 rps，尖峰約 1800 rps。maxReplicas 至少要幾隻？',
+        prompt: 'web 交給 HPA 自動調整：minReplicas 3，目標 CPU 70%。壓測：每隻 web 在 CPU 70% 時約撐 200 rps，尖峰約 1800 rps。maxReplicas 至少要幾隻？',
         label: 'maxReplicas',
         min: 1,
         max: 15,
