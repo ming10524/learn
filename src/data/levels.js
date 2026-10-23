@@ -936,6 +936,263 @@ const LEVELS = [
     ],
     realWorld: 'kubectl describe httproute web',
   },
+  {
+    id: 'volumes',
+    order: 17,
+    area: 4,
+    title: 'Volume 與 emptyDir',
+    color: 'blue',
+    partName: '水循環槽',
+    blueprintFocus: ['pod'],
+    story: [
+      '泉水邊，藍皮克敏把撿來的東西放進口袋。一跌倒再爬起來，口袋就空了。',
+      '歐利馬要幫牠們準備一個不會跟著跌倒消失的置物籃。',
+    ],
+    teach: [
+      {
+        text: '容器的檔案系統是暫時的。容器重啟後，寫進去的檔案會消失。要保留或共用資料，就要用 Volume。',
+      },
+      {
+        text: 'Volume 分兩步：在 spec.volumes 宣告，再用容器的 volumeMounts 掛到某個路徑。兩邊的 name 要對得上。',
+        yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27\n    volumeMounts:\n    - name: cache\n      mountPath: /cache\n  volumes:\n  - name: cache\n    emptyDir: {}',
+      },
+      {
+        text: 'emptyDir 在 Pod 排到 Node 時建立，一開始是空的。同一個 Pod 裡的容器都能掛它，適合放暫存檔或互相交換檔案。',
+      },
+      {
+        text: '容器重啟不會清掉 emptyDir；Pod 被刪除時才會一起刪除。要長期保存資料，請看後面的 PVC。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '補上空格，把一個空的暫存空間掛到 /cache。',
+        yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27\n    volumeMounts:\n    - name: cache\n      ___1___: /cache\n  volumes:\n  - name: cache\n    ___2___: {}',
+        chips: ['mountPath', 'path', 'mountDir', 'emptyDir', 'hostPath', 'configMap'],
+        answer: ['mountPath', 'emptyDir'],
+        explain: 'volumeMounts 的 name 要對到 volumes 的 name。emptyDir 可以加 medium: Memory 改用記憶體（tmpfs），速度快，但寫入的檔案會算進容器的記憶體用量。',
+        hint: '先找「掛在哪個路徑」的欄位，再想哪種 Volume 跟著 Pod 一起出生、一開始是空的。',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'Pod 裡的容器崩潰，被 kubelet 重啟。掛在 emptyDir 裡的檔案會怎樣？',
+        options: [
+          '還在，emptyDir 的壽命跟 Pod 一樣長',
+          '消失，容器一重啟就清空',
+          '被搬到另一個 Node',
+          '變成唯讀，不能再寫入',
+        ],
+        answer: 0,
+        explain: 'emptyDir 綁在 Pod 上，不是綁在容器上。容器重啟不影響它；Pod 被刪除或驅逐才會清掉。Deployment 換版會建新 Pod，所以舊資料也會跟著不見。',
+        hint: 'emptyDir 是宣告在容器底下，還是 Pod 的 spec 底下？',
+      },
+    ],
+    realWorld: 'kubectl exec web -- ls /cache',
+  },
+  {
+    id: 'configmap',
+    order: 18,
+    area: 4,
+    title: 'ConfigMap：設定和映像檔分家',
+    color: 'blue',
+    partName: '航行日誌',
+    blueprintFocus: ['cm', 'pod'],
+    story: [
+      '泉水邊立著一塊告示牌，寫著皮克敏的工作設定：日誌要記多細、用哪種模式。',
+      '設定寫在牌子上，換設定就不用重新打包映像檔。',
+    ],
+    teach: [
+      {
+        text: 'ConfigMap 存放非機密的設定，例如 key-value 或整個設定檔。設定和映像檔分開，同一個映像檔可以用在不同環境。',
+        yaml: 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web-config\ndata:\n  LOG_LEVEL: info\n  APP_MODE: prod',
+      },
+      {
+        text: 'envFrom 加 configMapRef 會把每個 key 變成環境變數。只取一個 key 時，用 valueFrom.configMapKeyRef。',
+      },
+      {
+        text: 'ConfigMap 也能掛成 Volume，每個 key 變成一個檔案。掛成檔案的內容會自動更新；環境變數要重建 Pod 才會更新。',
+      },
+      {
+        text: 'ConfigMap 不加密，大小上限 1 MiB。密碼與金鑰請放下一關的 Secret。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: 'web 容器要把 web-config 的每個 key 都變成環境變數。補上空格。',
+        yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27\n    ___1___:\n    - ___2___:\n        name: web-config',
+        chips: ['envFrom', 'env', 'valueFrom', 'configMapRef', 'configMapKeyRef', 'secretRef'],
+        answer: ['envFrom', 'configMapRef'],
+        explain: 'envFrom 一次匯入全部 key，key 名稱直接當環境變數名稱。只要單一 key 時，改用 env[].valueFrom.configMapKeyRef，指定 name 與 key。',
+        hint: '一個欄位負責「整包匯入」，另一個說明來源是 ConfigMap。',
+      },
+      {
+        type: 'fill',
+        prompt: '把 web-config 掛成檔案，放在 /etc/web 底下。補上空格。',
+        yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27\n    volumeMounts:\n    - name: config\n      mountPath: ___1___\n  volumes:\n  - name: config\n    ___2___:\n      name: web-config',
+        chips: ['/etc/web', 'web-config', 'configMap', 'configMapRef', 'emptyDir', 'secret'],
+        answer: ['/etc/web', 'configMap'],
+        explain: 'Volume 型別叫 configMap，envFrom 才用 configMapRef。掛載後每個 key 是一個檔案，例如 /etc/web/LOG_LEVEL。用 subPath 掛的單一檔案不會自動更新。',
+        hint: 'mountPath 寫的是容器裡的路徑。Volume 型別和 envFrom 的欄位名稱很像，但不一樣。',
+      },
+    ],
+    realWorld: 'kubectl create configmap web-config --from-literal=LOG_LEVEL=info',
+  },
+  {
+    id: 'secret',
+    order: 19,
+    area: 4,
+    title: 'Secret：base64 不是鎖',
+    color: 'blue',
+    partName: '保險箱',
+    blueprintFocus: ['secret', 'pod'],
+    story: [
+      '歐利馬找到一個小盒子，裡面放著飛船的啟動密碼。',
+      '盒子上貼著一串看不懂的字。他得想清楚：這盒子真的鎖住了嗎？',
+    ],
+    teach: [
+      {
+        text: 'Secret 存放密碼、token、金鑰。用法和 ConfigMap 很像：可以變成環境變數，也可以掛成檔案。',
+      },
+      {
+        text: 'data 的值要先做 base64 編碼；stringData 可以直接寫明文，API Server 會編碼後放進 data。',
+        yaml: 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: web-secret\ntype: Opaque\nstringData:\n  DB_PASSWORD: change-me',
+      },
+      {
+        text: 'base64 只是編碼，不是加密，任何人都能解回來。預設情況下，Secret 以未加密的形式存在 etcd。',
+      },
+      {
+        text: '保護 Secret：用 RBAC 限制誰能讀、開啟 etcd 靜態加密。也可以用 External Secrets Operator 從外部金庫同步。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'diagnose',
+        prompt: '同事說：「Secret 的 data 是 base64，已經加密了，可以放心推到 Git。」這句話哪裡錯？',
+        options: [
+          'base64 是編碼，不需要金鑰就能解回明文',
+          '沒錯，base64 就是加密',
+          'Secret 推到 Git 時會自動用叢集金鑰加密',
+          '只要 type 設成 Opaque 就會加密',
+        ],
+        answer: 0,
+        explain: '一行 base64 -d 就能還原。Secret manifest 不要直接進 Git；可以改用 Sealed Secrets、SOPS 或 External Secrets 這類工具，Git 裡只放加密後或參照用的資料。',
+        hint: '解開 base64 需要任何金鑰嗎？',
+      },
+      {
+        type: 'fill',
+        prompt: '補上空格：建立一般用途的 Secret，密碼直接寫明文，交給 API Server 編碼。',
+        yaml: 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: web-secret\ntype: ___1___\n___2___:\n  DB_PASSWORD: change-me',
+        chips: ['Opaque', 'Generic', 'Secret', 'stringData', 'data', 'plainData'],
+        answer: ['Opaque', 'stringData'],
+        explain: 'Opaque 是一般用途的 Secret 型別。stringData 是唯寫欄位，讀回來只會看到編碼後的 data。同一個 key 兩邊都寫時，以 stringData 為準。',
+        hint: '一般用途的型別名稱是什麼？哪個欄位接受還沒編碼的字串？',
+      },
+    ],
+    realWorld: "kubectl get secret web-secret -o jsonpath='{.data.DB_PASSWORD}' | base64 -d",
+  },
+  {
+    id: 'storage',
+    order: 20,
+    area: 4,
+    title: 'PV、PVC 與 StorageClass',
+    color: 'blue',
+    partName: '資料磁碟',
+    blueprintFocus: ['pvc', 'pv', 'sc'],
+    story: [
+      '泉水底下有一座倉庫。皮克敏搬家時，倉庫裡的東西不能跟著消失。',
+      '歐利馬填一張申請單，倉庫管理員就會分一格空間給牠。',
+    ],
+    teach: [
+      {
+        text: 'PersistentVolume（PV）是叢集裡的一塊儲存空間。PersistentVolumeClaim（PVC）是 Pod 對儲存空間的申請單。',
+      },
+      {
+        text: 'Kubernetes 把 PVC 綁定到容量、存取模式與 storageClassName 都符合的 PV。綁定是一對一。',
+        yaml: 'apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: data\nspec:\n  accessModes: [ReadWriteOnce]\n  storageClassName: standard\n  resources:\n    requests:\n      storage: 1Gi',
+      },
+      {
+        text: '有 StorageClass 就不必手動建 PV：provisioner 看到 PVC 會自動建出 PV，這叫動態佈建。',
+      },
+      {
+        text: '存取模式：ReadWriteOnce 單節點讀寫、ReadOnlyMany 多節點唯讀、ReadWriteMany 多節點讀寫。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'connect',
+        prompt: '把儲存鏈接起來：PVC 綁定 PV，StorageClass 生出 PV。',
+        nodes: ['pvc', 'pv', 'sc'],
+        edges: [
+          { from: 'pvc', to: 'pv', kind: 'own' },
+          { from: 'sc', to: 'pv', kind: 'own' },
+        ],
+        explain: 'StorageClass 依 PVC 的申請動態建出 PV，PVC 再和 PV 一對一綁定。Pod 只在 volumes 寫 persistentVolumeClaim.claimName，不直接碰 PV。',
+        hint: '從申請單和倉庫管理員出發，兩條箭頭都指向實際的那塊空間。',
+      },
+      {
+        type: 'fill',
+        prompt: '要一塊 5Gi、單一節點讀寫的空間，由名為 standard 的 StorageClass 自動建立。補上空格。',
+        yaml: 'apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: data\nspec:\n  accessModes: [___1___]\n  ___2___: standard\n  resources:\n    requests:\n      storage: 5Gi',
+        chips: ['ReadWriteOnce', 'ReadWriteMany', 'ReadOnlyMany', 'storageClassName', 'storageClass', 'provisioner'],
+        answer: ['ReadWriteOnce', 'storageClassName'],
+        explain: 'ReadWriteOnce 限制的是節點，同一節點上的多個 Pod 仍能同時寫入；要限定單一 Pod，用 ReadWriteOncePod。省略 storageClassName 時，會用叢集的預設 StorageClass。',
+        hint: '存取模式看「幾個節點、能不能寫」；另一個欄位要指名 StorageClass。',
+      },
+    ],
+    realWorld: 'kubectl get pvc,pv',
+  },
+  {
+    id: 'statefulset',
+    order: 21,
+    area: 4,
+    title: 'StatefulSet：有名字的皮克敏',
+    color: 'blue',
+    partName: '船員座椅',
+    blueprintFocus: ['sts', 'pod', 'pvc'],
+    story: [
+      '有些藍皮克敏負責看守倉庫，每隻都有固定的名字和自己的背包。',
+      '洋蔥生出來的皮克敏都一樣。這次歐利馬需要會記名字的隊伍。',
+    ],
+    teach: [
+      {
+        text: 'StatefulSet 給每個 Pod 固定的名字與順序：web-0、web-1、web-2。Pod 重建後名字不變。',
+      },
+      {
+        text: 'volumeClaimTemplates 幫每個 Pod 各建一個 PVC，例如 data-web-0。Pod 重建後會掛回同一個 PVC。',
+        yaml: 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: web\nspec:\n  serviceName: web\n  replicas: 3\n  # selector、template 省略\n  volumeClaimTemplates:\n  - metadata:\n      name: data\n    spec:\n      accessModes: [ReadWriteOnce]\n      resources: {requests: {storage: 1Gi}}',
+      },
+      {
+        text: 'serviceName 指向 headless Service（clusterIP: None），每個 Pod 有固定 DNS 名稱，例如 web-0.web。',
+      },
+      {
+        text: '預設依序建立 web-0、web-1…，縮減時從最大編號開始刪。刪掉 StatefulSet 時，PVC 預設會保留。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '補上空格：建立 headless Service，並讓每個 Pod 各有一個 PVC。',
+        yaml: 'apiVersion: v1\nkind: Service\nmetadata: {name: web}\nspec:\n  clusterIP: ___1___\n  selector: {app: web}\n---\napiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: web}\nspec:\n  serviceName: web\n  ___2___:\n  - metadata: {name: data}\n    spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}',
+        chips: ['None', '0.0.0.0', 'Headless', 'volumeClaimTemplates', 'volumes', 'persistentVolumeClaim'],
+        answer: ['None', 'volumeClaimTemplates'],
+        explain: 'clusterIP: None 讓 Service 不分配虛擬 IP，DNS 直接回傳各 Pod 的 IP，web-0.web 才會指到固定那一隻。模板產生的 PVC 名稱是「模板名-Pod 名」，例如 data-web-0。',
+        hint: '第一格要讓 Service 沒有虛擬 IP；第二格是「每個 Pod 各一份」的申請單模板。',
+      },
+      {
+        type: 'connect',
+        prompt: '把 StatefulSet 的管理鏈和儲存鏈接起來。',
+        nodes: ['sts', 'pod', 'pvc', 'pv'],
+        edges: [
+          { from: 'sts', to: 'pod', kind: 'own' },
+          { from: 'pvc', to: 'pv', kind: 'own' },
+        ],
+        explain: 'StatefulSet 直接擁有 Pod，中間沒有 ReplicaSet。volumeClaimTemplates 建出的 PVC 各自綁定一個 PV；Pod 重建時，依名字掛回原本的 PVC。',
+        hint: '和 Deployment 不同，這裡少了中間那一層。儲存鏈的方向和上一關一樣。',
+      },
+    ],
+    realWorld: 'kubectl get statefulset,pvc',
+  },
 ];
 
 if (typeof module !== 'undefined') module.exports = { LEVELS };
