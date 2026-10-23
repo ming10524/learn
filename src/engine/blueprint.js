@@ -2,6 +2,8 @@
 // 本檔載入時不執行任何 DOM 操作。
 
 const BP_HEX_R = 32; // 平頂六角形外接圓半徑：寬 64、高約 55
+const BP_HIT_R = 44; // 透明觸控圓半徑；完整版初始 2 倍縮放時約 44px
+const BP_INITIAL_W = 360; // 完整版初始 viewBox 寬度（2 倍縮放，置於上方中央）
 
 function bpEsc(s) {
   return String(s)
@@ -26,6 +28,12 @@ function bpPikminImage(cx, cy, href) {
     '" y="' + (cy - 12) + '" width="24" height="24"/>';
 }
 
+// 節點名稱：畫在六角形下方。名稱與縮寫相同時不畫（避免重複，也避免被連線穿過）。
+function bpLabel(n) {
+  if (String(n.label).toLowerCase() === String(n.abbr).toLowerCase()) return '';
+  return '<text class="label" x="' + n.x + '" y="' + (n.y + BP_HEX_R + 14) + '">' + bpEsc(n.label) + '</text>';
+}
+
 // renderBlueprint(bp, { unlocked: Set<levelId>, focus?: string[], assets?: { pikmin?: string }, mini?: boolean }) -> SVG 字串
 function renderBlueprint(bp, opts) {
   const o = opts || {};
@@ -37,10 +45,14 @@ function renderBlueprint(bp, opts) {
   const isOpen = (n) => !!n && unlocked.has(n.unlockLevel);
   const out = [];
 
+  // mini：整張圖。完整版：寬 360 的 2 倍縮放視窗，置於上方中央，其餘靠 attachPanZoom 平移。
+  const vbW = mini ? bp.width : Math.min(BP_INITIAL_W, bp.width);
+  const vbH = mini ? bp.height : Math.round(bp.height * vbW / bp.width);
+  const vbX = mini ? 0 : (bp.width - vbW) / 2;
   out.push('<svg xmlns="http://www.w3.org/2000/svg" class="blueprint' + (mini ? ' mini' : '') +
-    '" viewBox="0 0 ' + bp.width + ' ' + bp.height + '" preserveAspectRatio="xMidYMin meet">');
+    '" viewBox="' + vbX + ' 0 ' + vbW + ' ' + vbH + '" preserveAspectRatio="xMidYMin meet">');
   out.push('<defs>' +
-    ['own', 'ref', 'focus'].map((k) =>
+    ['own', 'ref', 'focus', 'locked'].map((k) =>
       '<marker id="bp-arrow-' + k + '" class="arrow-' + k + '" viewBox="0 0 10 10" refX="9" refY="5"' +
       ' markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>'
     ).join('') + '</defs>');
@@ -63,13 +75,15 @@ function renderBlueprint(bp, opts) {
     const len = Math.hypot(dx, dy) || 1;
     const t = (BP_HEX_R + 2) / len;
     const isFocus = focus.has(e.from) || focus.has(e.to);
+    const isLocked = !isOpen(a) || !isOpen(b);
     const cls = ['edge', e.kind];
-    if (!isOpen(a) || !isOpen(b)) cls.push('locked');
+    if (isLocked) cls.push('locked');
     if (isFocus) cls.push('focus');
+    const marker = isFocus ? 'focus' : isLocked ? 'locked' : e.kind;
     out.push('<line class="' + cls.join(' ') + '" data-edge="' + bpEsc(e.from + '-' + e.to) + '"' +
       ' x1="' + (a.x + dx * t).toFixed(1) + '" y1="' + (a.y + dy * t).toFixed(1) + '"' +
       ' x2="' + (b.x - dx * t).toFixed(1) + '" y2="' + (b.y - dy * t).toFixed(1) + '"' +
-      ' marker-end="url(#bp-arrow-' + (isFocus ? 'focus' : e.kind) + ')"/>');
+      ' marker-end="url(#bp-arrow-' + marker + ')"/>');
   }
 
   // ghost pod：其他 Node 框內的 pod 複本（無 data-node，不可點）
@@ -101,8 +115,9 @@ function renderBlueprint(bp, opts) {
       '<polygon points="' + bpHexPoints(n.x, n.y, BP_HEX_R) + '"/>' +
       (n.id === 'pod' && pikmin ? bpPikminImage(n.x, n.y, pikmin) : '') +
       (mini ? '' :
+        '<circle class="hit" cx="' + n.x + '" cy="' + n.y + '" r="' + BP_HIT_R + '" fill="transparent"/>' +
         '<text class="abbr" x="' + n.x + '" y="' + (n.y + 5) + '">' + bpEsc(n.abbr) + '</text>' +
-        '<text class="label" x="' + n.x + '" y="' + (n.y + BP_HEX_R + 14) + '">' + bpEsc(n.label) + '</text>') +
+        bpLabel(n)) +
       '</g>');
   }
 
@@ -111,6 +126,7 @@ function renderBlueprint(bp, opts) {
 }
 
 // attachPanZoom(svgEl) -> { reset() }：單指平移、雙指縮放（調整 viewBox）。只在瀏覽器呼叫。
+// reset() 回到 svgEl 掛上時的 viewBox（完整版即 2 倍縮放的初始視窗）。
 function attachPanZoom(svgEl) {
   const vb0 = svgEl.getAttribute('viewBox').split(/[\s,]+/).map(Number);
   const W = vb0[2];

@@ -78,6 +78,7 @@ svg.blueprint .edge.ref { stroke-dasharray: 6 5; }
 svg.blueprint .edge.locked { stroke: var(--bp-locked); }
 svg.blueprint marker path { fill: var(--bp-line); }
 svg.blueprint marker.arrow-focus path { fill: var(--bp-focus); }
+svg.blueprint marker.arrow-locked path { fill: var(--bp-locked); }
 /* 本關高亮 */
 svg.blueprint .node.focus polygon { stroke: var(--bp-focus); stroke-width: 4; }
 svg.blueprint .edge.focus { stroke: var(--bp-focus); stroke-width: 3.5; }

@@ -3,8 +3,9 @@
 // Node  = { id, abbr, label, x, y /* 中心點 */, group?: string, outside?: 'left'|'right',
 //           color:'red'|'yellow'|'blue'|'grey', unlockLevel: string /* levelId */,
 //           blurb: string, yaml: string /* ≤ 15 行 */, cmd: string }
+// 名稱畫在六角形下方；label 與 abbr 相同（不分大小寫）時不畫名稱。
 // Edge  = { from, to, kind:'own' /* 控制／擁有，實線 */ | 'ref' /* 流量或參照，虛線 */ }
-// 座標系：viewBox 0 0 720 1100（直式）。六角形半徑 32（寬 64），節點間距 ≥ 16。
+// 座標系：viewBox 0 0 720 1100（直式）。六角形半徑 32（寬 64），節點中心間距 ≥ 100（觸控圓 r=44 不重疊）。
 const BLUEPRINT = {
   width: 720,
   height: 1100,
@@ -96,7 +97,7 @@ const BLUEPRINT = {
       cmd: 'kubectl get sts -n web',
     },
     {
-      id: 'pod', abbr: 'pod', label: 'Pod', x: 280, y: 425, group: 'node-1', color: 'red',
+      id: 'pod', abbr: 'pod', label: 'Pod', x: 330, y: 425, group: 'node-1', color: 'red',
       unlockLevel: 'pod-basics',
       blurb: '最小的執行單位：一個或多個容器一起住在同一個 Pod。',
       yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n  labels:\n    app: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27',
@@ -117,35 +118,35 @@ const BLUEPRINT = {
       cmd: 'kubectl get secret web-secret -n web',
     },
     {
-      id: 'pvc', abbr: 'pvc', label: 'PersistentVolumeClaim', x: 530, y: 600, group: 'ns-web', color: 'yellow',
+      id: 'pvc', abbr: 'pvc', label: 'PVC', x: 530, y: 600, group: 'ns-web', color: 'yellow',
       unlockLevel: 'storage',
       blurb: 'Pod 申請儲存空間的單子：要多大、什麼類型。',
       yaml: 'apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: data\nspec:\n  accessModes: [ReadWriteOnce]\n  storageClassName: standard\n  resources:\n    requests:\n      storage: 1Gi',
       cmd: 'kubectl get pvc -n web',
     },
     {
-      id: 'role', abbr: 'role', label: 'Role', x: 200, y: 920, group: 'ns-web', color: 'grey',
+      id: 'role', abbr: 'role', label: 'Role', x: 270, y: 920, group: 'ns-web', color: 'grey',
       unlockLevel: 'rbac',
       blurb: '一張權限清單：可以對哪些資源做哪些動作。',
       yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  name: pod-reader\nrules:\n- apiGroups: [""]\n  resources: [pods]\n  verbs: [get, list]',
       cmd: 'kubectl get role -n web',
     },
     {
-      id: 'rb', abbr: 'rb', label: 'RoleBinding', x: 300, y: 920, group: 'ns-web', color: 'grey',
+      id: 'rb', abbr: 'rb', label: 'RoleBinding', x: 370, y: 920, group: 'ns-web', color: 'grey',
       unlockLevel: 'rbac',
       blurb: '把 Role 綁給某個身分（例如 ServiceAccount）。',
       yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: web-read\nsubjects:\n- kind: ServiceAccount\n  name: web\nroleRef:\n  kind: Role\n  name: pod-reader\n  apiGroup: rbac.authorization.k8s.io',
       cmd: 'kubectl auth can-i list pods --as=system:serviceaccount:web:web -n web',
     },
     {
-      id: 'sa', abbr: 'sa', label: 'ServiceAccount', x: 400, y: 920, group: 'ns-web', color: 'grey',
+      id: 'sa', abbr: 'sa', label: 'ServiceAccount', x: 470, y: 920, group: 'ns-web', color: 'grey',
       unlockLevel: 'rbac',
       blurb: 'Pod 的身分證，Pod 用它呼叫 Kubernetes API。',
       yaml: 'apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: web',
       cmd: 'kubectl get sa -n web',
     },
     {
-      id: 'pv', abbr: 'pv', label: 'PersistentVolume', x: 530, y: 1025, group: 'cluster', color: 'yellow',
+      id: 'pv', abbr: 'pv', label: 'PV', x: 530, y: 1025, group: 'cluster', color: 'yellow',
       unlockLevel: 'storage',
       blurb: '實際的一塊儲存空間，和 PVC 一對一綁定。',
       yaml: 'apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: pv-data\nspec:\n  capacity:\n    storage: 1Gi\n  accessModes: [ReadWriteOnce]\n  storageClassName: standard',

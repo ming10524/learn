@@ -61,7 +61,6 @@ test('edges match spec section 6', () => {
 
 test('renderBlueprint: locked nodes get class "node locked" and pointer-events:none', () => {
   const svg = renderBlueprint(BLUEPRINT, { unlocked: new Set(['pod-basics']) });
-  assert.match(svg, /^<svg[^>]*viewBox="0 0 720 1100"/);
   const pod = nodeTag(svg, 'pod');
   assert.doesNotMatch(pod, /locked/);
   const svc = nodeTag(svg, 'svc');
@@ -96,4 +95,51 @@ test('renderBlueprint escapes text', () => {
     nodes: [], edges: [] };
   const svg = renderBlueprint(bp, { unlocked: new Set() });
   assert.match(svg, /a&lt;b&amp;&quot;c/);
+});
+
+test('renderBlueprint: full mode starts at 2x zoom (viewBox width 360, top-center); mini shows all', () => {
+  const vb = (svg) => svg.match(/^<svg[^>]*viewBox="([^"]+)"/)[1].split(' ').map(Number);
+  const [x, y, w, h] = vb(renderBlueprint(BLUEPRINT, { unlocked: new Set() }));
+  assert.equal(w, 360);
+  assert.equal(y, 0);
+  assert.equal(x, (720 - 360) / 2);
+  assert.equal(h, 550);
+  assert.deepEqual(vb(renderBlueprint(BLUEPRINT, { unlocked: new Set(), mini: true })), [0, 0, 720, 1100]);
+});
+
+test('renderBlueprint: every non-mini node has a transparent hit circle r >= 44; mini has none', () => {
+  const svg = renderBlueprint(BLUEPRINT, { unlocked: new Set() });
+  for (const n of BLUEPRINT.nodes) {
+    const m = svg.match(new RegExp('<g [^>]*data-node="' + n.id + '"[^>]*>(.*?)</g>'));
+    assert.ok(m, n.id);
+    const c = m[1].match(/<circle class="hit"[^>]*r="(\d+(?:\.\d+)?)"[^>]*fill="transparent"/);
+    assert.ok(c, 'hit circle for ' + n.id);
+    assert.ok(Number(c[1]) >= 44, n.id + ' r >= 44');
+  }
+  assert.doesNotMatch(renderBlueprint(BLUEPRINT, { unlocked: new Set(), mini: true }), /class="hit"/);
+});
+
+test('hit circles (r=44) of different nodes do not overlap', () => {
+  const ns = BLUEPRINT.nodes;
+  for (let i = 0; i < ns.length; i++) {
+    for (let j = i + 1; j < ns.length; j++) {
+      const d = Math.hypot(ns[i].x - ns[j].x, ns[i].y - ns[j].y);
+      assert.ok(d >= 88, ns[i].id + '/' + ns[j].id + ' distance ' + d);
+    }
+  }
+});
+
+test('renderBlueprint: locked edges use the grey locked marker, focus wins over locked', () => {
+  const svg = renderBlueprint(BLUEPRINT, { unlocked: new Set(['pod-basics']), focus: ['svc'] });
+  assert.match(svg, /<marker id="bp-arrow-locked"/);
+  assert.match(svg, /data-edge="deploy-rs"[^>]*marker-end="url\(#bp-arrow-locked\)"/);
+  assert.match(svg, /data-edge="svc-pod"[^>]*marker-end="url\(#bp-arrow-focus\)"/);
+  const open = renderBlueprint(BLUEPRINT, { unlocked: new Set(['deployment', 'pod-basics']) });
+  assert.match(open, /data-edge="deploy-rs"[^>]*marker-end="url\(#bp-arrow-own\)"/);
+});
+
+test('storage labels are short so they fit their box', () => {
+  for (const id of ['pvc', 'pv', 'sc']) {
+    assert.ok(BLUEPRINT.nodes.find((n) => n.id === id).label.length <= 12, id);
+  }
 });
