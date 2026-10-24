@@ -176,6 +176,7 @@ pod、deploy、rs、sts、svc、gw、route、ns、cm、secret、pvc、pv、sc、
   - `bulborb`：40×32，idle(2)、bite(2)
   - `ship_part`：16×16，共 30 格（各關不同零件，可用同一張輪替）
   - `flower_leaf` / `flower_bud` / `flower_bloom`：12×12，對應 1～3 星
+  - `blueprint` / `sunset`：16×16，介紹頁角色表用（藍圖、日落）
   - `ship`：64×48，broken(1)、complete(1)
 - 背景：五個區域各一張 360×200 的像素背景，名稱 `bg_1`～`bg_5`，第一版用純色漸層 + 簡單地面即可，由 Codex 替換。
 - 藍圖節點圖示：不是像素圖，是 SVG 內嵌 symbol（六角形 + 縮寫），顏色用 CSS 變數，與 sprite 契約分開。
