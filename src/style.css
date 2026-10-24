@@ -253,6 +253,64 @@ svg.blueprint .node.picked polygon { stroke: #fff; stroke-width: 6; }
 .next-learn li { background: var(--bg-card); border-radius: 10px; padding: 10px 12px; }
 .next-learn b { display: block; color: var(--pikmin-yellow); }
 
+/* 過場動畫（區域完成／起飛）。舞台固定 328×200，背景用區域像素圖；--to 是皮克敏走到船邊的距離；--walk 是一隻皮克敏去程＋回程的總秒數 */
+.cut { text-align: center; padding-top: 8px; }
+.cut h2 { font-size: 18px; margin: 0 0 8px; }
+.stage { position: relative; height: 200px; border-radius: 10px; overflow: hidden; background: #1a2a1c center / cover no-repeat; --to: 205px; }
+.stage[data-area="1"] { background-image: var(--bg-1); }
+.stage[data-area="2"] { background-image: var(--bg-2); }
+.stage[data-area="3"] { background-image: var(--bg-3); }
+.stage[data-area="4"] { background-image: var(--bg-4); }
+.stage[data-area="5"] { background-image: var(--bg-5); }
+.stage > * { position: absolute; line-height: 0; }
+.st-ship { right: 8px; bottom: 30px; animation: ship-glow 0.6s ease-out var(--n, 1) both; animation-delay: 2s; }
+.st-olimar { right: 130px; bottom: 30px; }
+.st-pikmin { left: -48px; bottom: calc(26px + var(--lane) * 14px); animation: walk-carry var(--walk) linear var(--d) both; z-index: 2; }
+.st-pikmin .st-part { position: absolute; left: 8px; top: -14px; animation: part-drop var(--walk) linear var(--d) both; }
+/* 去程扛零件 → 到船邊放下 → 轉身走回 --home 列隊、面向太空船（arms up 當作歡呼） */
+@keyframes walk-carry {
+  0% { transform: translateX(0); }
+  42% { transform: translateX(var(--to)); }
+  50% { transform: translateX(var(--to)) scaleX(-1); }
+  92% { transform: translateX(var(--home)) scaleX(-1); }
+  100% { transform: translateX(var(--home)) scaleX(1); }
+}
+@keyframes part-drop { 0%, 40% { opacity: 1; transform: translateY(0); } 46% { opacity: 1; transform: translate(40px, -30px); } 48%, 100% { opacity: 0; } }
+@keyframes ship-glow { 0% { filter: brightness(1); } 30% { filter: brightness(2) drop-shadow(0 0 8px #ffe08a); } 100% { filter: brightness(1); } }
+.st-parts { list-style: none; padding: 0; margin: 8px 0 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; text-align: left; }
+.st-parts li { display: flex; align-items: center; gap: 8px; background: var(--bg-card); border-radius: 8px; padding: 6px 10px; font-size: 14px; animation: fade-in 0.4s ease-out var(--d) both; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.stage-row { justify-content: center; }
+
+/* 起飛：0–3s 扛零件 → 3–5s 船換成完整版並發光 → 5–5.5s 歐利馬上船 → 5.5–8.5s 噴火升空、天色轉夜 → 8.5s 標題 */
+.stage-launch .st-ship { animation: none; }
+.stage-launch .st-broken { animation: fade-out 0.5s ease-in 3s both; }
+.st-rocket { right: 8px; bottom: 30px; animation: ship-fly 3s cubic-bezier(0.5, 0, 1, 0.6) 5.5s both; }
+.st-rocket .st-fixed { position: static; animation: ship-fix 2s ease-out 3s both; }
+.st-flame { position: absolute; left: 44px; bottom: -22px; width: 40px; height: 26px; border-radius: 0 0 20px 20px;
+  background: linear-gradient(#fff3b0, #ffb13b 40%, #e8453c 80%, transparent); opacity: 0;
+  animation: flame 0.12s linear 5.5s 25 alternate forwards; } /* forwards：點火前維持 opacity 0 */
+.st-night { inset: 0; background: radial-gradient(1px 1px at 20% 30%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 70% 20%, #fff 50%, transparent 51%),
+  radial-gradient(1.5px 1.5px at 45% 55%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 85% 60%, #fff 50%, transparent 51%),
+  radial-gradient(1px 1px at 10% 70%, #fff 50%, transparent 51%), #0b1026; opacity: 0; animation: night 3s ease-in 5s both; z-index: 1; }
+.stage-launch .st-rocket, .stage-launch .st-broken, .stage-launch .st-olimar, .stage-launch .st-pikmin { z-index: 2; }
+.st-board { animation: olimar-board 0.6s ease-in 5s both; }
+.st-title { left: 0; right: 0; top: 40%; margin: 0; font-size: 28px; font-weight: 700; color: #ffe08a; text-shadow: 0 2px 0 #000; line-height: 1;
+  opacity: 0; animation: fade-in 0.6s ease-out 8.5s both; z-index: 3; }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes ship-fix { 0% { opacity: 0; filter: brightness(1); } 25% { opacity: 1; filter: brightness(2.2) drop-shadow(0 0 10px #ffe08a); } 100% { opacity: 1; filter: brightness(1); } }
+@keyframes ship-fly { 0% { transform: translateY(0); } 15% { transform: translateY(2px); } 100% { transform: translateY(-320px); } }
+@keyframes flame { from { opacity: 0.9; transform: scaleY(0.7); } to { opacity: 1; transform: scaleY(1.2); } }
+@keyframes night { to { opacity: 0.85; } }
+@keyframes olimar-board { 0% { transform: translateX(0); opacity: 1; } 100% { transform: translate(90px, -30px); opacity: 0; } }
+
+/* 跳過（或系統設定減少動態）：所有動畫瞬間跳到最後一幀 */
+.stage.skip, .stage.skip * { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+.skip ~ .st-parts li { animation-duration: 0.01s !important; animation-delay: 0s !important; }
+@media (prefers-reduced-motion: reduce) {
+  .stage, .stage *, .st-parts li { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+}
+
 /* blueprint 覆蓋層 */
 .bp-screen h2 { font-size: 18px; }
 .bp-full { margin-top: 8px; background: #0f1a12; border-radius: 8px; overflow: hidden; }

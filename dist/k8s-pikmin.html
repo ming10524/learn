@@ -260,6 +260,64 @@ svg.blueprint .node.picked polygon { stroke: #fff; stroke-width: 6; }
 .next-learn li { background: var(--bg-card); border-radius: 10px; padding: 10px 12px; }
 .next-learn b { display: block; color: var(--pikmin-yellow); }
 
+/* 過場動畫（區域完成／起飛）。舞台固定 328×200，背景用區域像素圖；--to 是皮克敏走到船邊的距離；--walk 是一隻皮克敏去程＋回程的總秒數 */
+.cut { text-align: center; padding-top: 8px; }
+.cut h2 { font-size: 18px; margin: 0 0 8px; }
+.stage { position: relative; height: 200px; border-radius: 10px; overflow: hidden; background: #1a2a1c center / cover no-repeat; --to: 205px; }
+.stage[data-area="1"] { background-image: var(--bg-1); }
+.stage[data-area="2"] { background-image: var(--bg-2); }
+.stage[data-area="3"] { background-image: var(--bg-3); }
+.stage[data-area="4"] { background-image: var(--bg-4); }
+.stage[data-area="5"] { background-image: var(--bg-5); }
+.stage > * { position: absolute; line-height: 0; }
+.st-ship { right: 8px; bottom: 30px; animation: ship-glow 0.6s ease-out var(--n, 1) both; animation-delay: 2s; }
+.st-olimar { right: 130px; bottom: 30px; }
+.st-pikmin { left: -48px; bottom: calc(26px + var(--lane) * 14px); animation: walk-carry var(--walk) linear var(--d) both; z-index: 2; }
+.st-pikmin .st-part { position: absolute; left: 8px; top: -14px; animation: part-drop var(--walk) linear var(--d) both; }
+/* 去程扛零件 → 到船邊放下 → 轉身走回 --home 列隊、面向太空船（arms up 當作歡呼） */
+@keyframes walk-carry {
+  0% { transform: translateX(0); }
+  42% { transform: translateX(var(--to)); }
+  50% { transform: translateX(var(--to)) scaleX(-1); }
+  92% { transform: translateX(var(--home)) scaleX(-1); }
+  100% { transform: translateX(var(--home)) scaleX(1); }
+}
+@keyframes part-drop { 0%, 40% { opacity: 1; transform: translateY(0); } 46% { opacity: 1; transform: translate(40px, -30px); } 48%, 100% { opacity: 0; } }
+@keyframes ship-glow { 0% { filter: brightness(1); } 30% { filter: brightness(2) drop-shadow(0 0 8px #ffe08a); } 100% { filter: brightness(1); } }
+.st-parts { list-style: none; padding: 0; margin: 8px 0 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; text-align: left; }
+.st-parts li { display: flex; align-items: center; gap: 8px; background: var(--bg-card); border-radius: 8px; padding: 6px 10px; font-size: 14px; animation: fade-in 0.4s ease-out var(--d) both; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.stage-row { justify-content: center; }
+
+/* 起飛：0–3s 扛零件 → 3–5s 船換成完整版並發光 → 5–5.5s 歐利馬上船 → 5.5–8.5s 噴火升空、天色轉夜 → 8.5s 標題 */
+.stage-launch .st-ship { animation: none; }
+.stage-launch .st-broken { animation: fade-out 0.5s ease-in 3s both; }
+.st-rocket { right: 8px; bottom: 30px; animation: ship-fly 3s cubic-bezier(0.5, 0, 1, 0.6) 5.5s both; }
+.st-rocket .st-fixed { position: static; animation: ship-fix 2s ease-out 3s both; }
+.st-flame { position: absolute; left: 44px; bottom: -22px; width: 40px; height: 26px; border-radius: 0 0 20px 20px;
+  background: linear-gradient(#fff3b0, #ffb13b 40%, #e8453c 80%, transparent); opacity: 0;
+  animation: flame 0.12s linear 5.5s 25 alternate forwards; } /* forwards：點火前維持 opacity 0 */
+.st-night { inset: 0; background: radial-gradient(1px 1px at 20% 30%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 70% 20%, #fff 50%, transparent 51%),
+  radial-gradient(1.5px 1.5px at 45% 55%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 85% 60%, #fff 50%, transparent 51%),
+  radial-gradient(1px 1px at 10% 70%, #fff 50%, transparent 51%), #0b1026; opacity: 0; animation: night 3s ease-in 5s both; z-index: 1; }
+.stage-launch .st-rocket, .stage-launch .st-broken, .stage-launch .st-olimar, .stage-launch .st-pikmin { z-index: 2; }
+.st-board { animation: olimar-board 0.6s ease-in 5s both; }
+.st-title { left: 0; right: 0; top: 40%; margin: 0; font-size: 28px; font-weight: 700; color: #ffe08a; text-shadow: 0 2px 0 #000; line-height: 1;
+  opacity: 0; animation: fade-in 0.6s ease-out 8.5s both; z-index: 3; }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes ship-fix { 0% { opacity: 0; filter: brightness(1); } 25% { opacity: 1; filter: brightness(2.2) drop-shadow(0 0 10px #ffe08a); } 100% { opacity: 1; filter: brightness(1); } }
+@keyframes ship-fly { 0% { transform: translateY(0); } 15% { transform: translateY(2px); } 100% { transform: translateY(-320px); } }
+@keyframes flame { from { opacity: 0.9; transform: scaleY(0.7); } to { opacity: 1; transform: scaleY(1.2); } }
+@keyframes night { to { opacity: 0.85; } }
+@keyframes olimar-board { 0% { transform: translateX(0); opacity: 1; } 100% { transform: translate(90px, -30px); opacity: 0; } }
+
+/* 跳過（或系統設定減少動態）：所有動畫瞬間跳到最後一幀 */
+.stage.skip, .stage.skip * { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+.skip ~ .st-parts li { animation-duration: 0.01s !important; animation-delay: 0s !important; }
+@media (prefers-reduced-motion: reduce) {
+  .stage, .stage *, .st-parts li { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+}
+
 /* blueprint 覆蓋層 */
 .bp-screen h2 { font-size: 18px; }
 .bp-full { margin-top: 8px; background: #0f1a12; border-radius: 8px; overflow: hidden; }
@@ -3030,9 +3088,19 @@ function reduce(state, action, ctx) {
       return { ...state, taskIndex: next, taskState: freshTaskState(level.tasks[next]) };
     }
     case 'SHOW_ENDING':
-      // 只有總關（final）的結算畫面能進結尾
+      // 只有總關（final）的結算畫面能進起飛動畫；動畫結束後 FINISH_LAUNCH 進結尾頁
       if (state.screen !== 'result' || !level || !level.final) return state;
+      return { ...state, screen: 'launch' };
+    case 'FINISH_LAUNCH':
+      if (state.screen !== 'launch') return state;
       return { ...state, screen: 'ending' };
+    case 'SHOW_AREA_CLEAR': {
+      // 只有「該區域最後一關（order 最大）且非 final」的結算畫面能進區域完成動畫
+      if (state.screen !== 'result' || !level || level.final) return state;
+      const last = ctx.levels.filter((l) => l.area === level.area).reduce((m, l) => (!m || l.order > m.order ? l : m), null);
+      if (!last || last.id !== level.id) return state;
+      return { ...state, screen: 'area-clear' };
+    }
     case 'OPEN_BLUEPRINT':
       if (state.screen === 'intro') return state;
       return { ...state, returnScreen: state.screen, screen: 'blueprint' };
@@ -3347,7 +3415,50 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
       '<div class="part">' + staticSprite('ship_part', 6, level.order - 1) + '<p>' + esc(level.partName) + '</p></div>' +
       '<div class="flowers">' + flowers + '</div><p class="stars">' + starText(stars) + '</p>' +
       '<p>真實世界的指令：</p><code class="real">' + esc(level.realWorld) + '</code>' +
-      (level.final ? btn('ending', '起飛', '', 'btn-wide btn-go') : btn('home', '回首頁', '', 'btn-wide')) + '</section>';
+      (level.final ? btn('ending', '起飛', '', 'btn-wide btn-go')
+        : isLastOfArea(level) && ui.firstClear ? btn('area-clear', '繼續', '', 'btn-wide btn-go')
+          : btn('home', '回首頁', '', 'btn-wide')) + '</section>';
+  }
+  const areaLevels = (area) => SORTED.filter((l) => l.area === area);
+  const isLastOfArea = (level) => areaLevels(level.area).slice(-1)[0].id === level.id;
+
+  // ---------- 過場動畫（純 CSS keyframes + 現有 sprite；「跳過」直接跳到最後一幀） ----------
+  // 區域主題色：每隻皮克敏依序取色
+  const AREA_COLORS = { 1: ['red'], 2: ['red', 'red', 'yellow'], 3: ['yellow', 'red'], 4: ['blue', 'blue', 'red'], 5: ['red', 'yellow', 'blue'] };
+  function stagePikmin(colors, count, partFrom, walkSec) {
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      const color = colors[i % colors.length];
+      const part = partFrom === null ? '' : '<span class="st-part">' + staticSprite('ship_part', 2, partFrom + i) + '</span>';
+      const row = count <= 6 ? 0 : i % 2; // 回程列隊：6 隻以內排一列，更多排兩列
+      const col = count <= 6 ? i : Math.floor(i / 2);
+      html += '<div class="st-pikmin" style="--d:' + (i * 0.15).toFixed(2) + 's;--walk:' + walkSec + 's;--lane:' + row + ';--home:' + (30 + col * 24 + row * 12) + 'px">' + part + animSprite('pikmin_' + color, 'carry', 2) + '</div>';
+    }
+    return html;
+  }
+  const stageButtons = (goAction) => '<div class="row stage-row">' + btn('skip', '跳過', '', 'btn-ghost') + btn(goAction, '繼續', '', 'btn-go') + '</div>';
+  function renderAreaClear() {
+    const level = levelById(state.levelId);
+    const levels = areaLevels(level.area);
+    const parts = levels.map((l, i) => '<li style="--d:' + (i * 0.15 + 1.85).toFixed(2) + 's">' + staticSprite('ship_part', 2, l.order - 1) + '<span>' + esc(l.partName) + '</span></li>').join('');
+    return '<section class="cut"><h2>區域 ' + level.area + ' 完成　' + esc(AREA_NAMES[level.area]) + '</h2>' +
+      '<div class="stage stage-area" data-area="' + esc(level.area) + '" style="--n:' + levels.length + '">' +
+      '<div class="st-ship" style="--n:' + levels.length + '">' + staticSprite('ship', 2, 0, 'broken') + '</div>' +
+      '<div class="st-olimar">' + animSprite('olimar', 'whistle', 2) + '</div>' +
+      stagePikmin(AREA_COLORS[level.area], levels.length, levels[0].order - 1, 4.4) + '</div>' +
+      '<p class="dim">皮克敏把這一區找回的零件扛回太空船：</p><ul class="st-parts">' + parts + '</ul>' + stageButtons('home') + '</section>';
+  }
+  function renderLaunch() {
+    const level = levelById(state.levelId);
+    return '<section class="cut"><h2>最後一個零件：' + esc(level.partName) + '</h2>' +
+      '<div class="stage stage-launch" data-area="5">' +
+      '<div class="st-night"></div>' +
+      '<div class="st-ship st-broken">' + staticSprite('ship', 2, 0, 'broken') + '</div>' +
+      '<div class="st-rocket"><div class="st-ship st-fixed">' + staticSprite('ship', 2, 0, 'complete') + '</div><div class="st-flame"></div></div>' +
+      '<div class="st-olimar st-board">' + animSprite('olimar', 'whistle', 2) + '</div>' +
+      stagePikmin(AREA_COLORS[5], 6, level.order - 1, 3) +
+      '<p class="st-title">起飛！</p></div>' +
+      '<p class="dim">零件 ' + partsCount() + '/' + TOTAL_PARTS + '　太空船修好了，歐利馬要回家了。</p>' + stageButtons('launch-done') + '</section>';
   }
 
   function renderEnding() {
@@ -3421,11 +3532,12 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
     const level = state.levelId && levelById(state.levelId);
     const view = state.screen === 'level' ? renderLevel() : state.screen === 'result' ? renderResult()
       : state.screen === 'ending' ? renderEnding() : state.screen === 'blueprint' ? renderBlueprintScreen()
+      : state.screen === 'area-clear' ? renderAreaClear() : state.screen === 'launch' ? renderLaunch()
       : state.screen === 'intro' ? renderIntro() : renderHome();
     const color = level ? level.color : 'red';
     app.className = 'screen-' + state.screen;
     // 右上角的皮克敏：作答時與藍圖畫面隱藏，避免擋住題目與按鈕
-    const buddy = (state.screen === 'level' && state.phase === 'task') || state.screen === 'blueprint' || state.screen === 'intro' ? '' : '<div class="buddy">' + animSprite('pikmin_' + color, 'idle', 2) + '</div>';
+    const buddy = (state.screen === 'level' && state.phase === 'task') || ['blueprint', 'intro', 'area-clear', 'launch'].includes(state.screen) ? '' : '<div class="buddy">' + animSprite('pikmin_' + color, 'idle', 2) + '</div>';
     app.innerHTML = view + buddy;
     app.querySelectorAll('[data-sprite]').forEach((el) => {
       sprites.push(mountSprite(el, MANIFEST, el.dataset.sprite, el.dataset.state, Number(el.dataset.scale)));
@@ -3459,14 +3571,14 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
   function dispatch(action) {
     const prev = state;
     state = reduce(state, action, { levels: LEVELS, check: CHECK });
-    if (prev.screen !== 'result' && state.screen === 'result') {
-      save.recordResult(state.levelId, starsFor(state.wrong));
-    }
+    const entering = prev.screen !== 'result' && state.screen === 'result';
+    const firstClear = entering && !save.load().stars[state.levelId]; // 重玩舊關卡不重播區域動畫
+    if (entering) save.recordResult(state.levelId, starsFor(state.wrong));
     const key = state.screen === 'level' && state.phase === 'task' ? state.levelId + '#' + state.taskIndex : null;
     if (key !== ui.taskKey) ui = { taskKey: key, slot: 0 };
+    if (entering) ui.firstClear = firstClear;
     render();
-    if (action.type === 'NEXT_CARD' || action.type === 'START_LEVEL' || action.type === 'NEXT_TASK' || action.type === 'SHOW_ENDING' ||
-      action.type === 'OPEN_INTRO' || action.type === 'CLOSE_INTRO') window.scrollTo(0, 0);
+    if (['NEXT_CARD', 'START_LEVEL', 'NEXT_TASK', 'SHOW_ENDING', 'FINISH_LAUNCH', 'SHOW_AREA_CLEAR', 'OPEN_INTRO', 'CLOSE_INTRO'].includes(action.type)) window.scrollTo(0, 0);
     else if (action.type === 'SUBMIT') {
       // 讓回饋卡與下方的按鈕一起進入畫面
       // sprite 在下一個 frame 才撐開高度，所以延後一個 frame 再捲動
@@ -3505,6 +3617,9 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
       case 'item': return dispatch({ type: 'PICK_ITEM', index: idx });
       case 'bucket': return dispatch({ type: 'PICK_BUCKET', index: idx });
       case 'ending': return dispatch({ type: 'SHOW_ENDING' });
+      case 'area-clear': return dispatch({ type: 'SHOW_AREA_CLEAR' });
+      case 'launch-done': return dispatch({ type: 'FINISH_LAUNCH' });
+      case 'skip': { const st = app.querySelector('.stage'); if (st) st.classList.add('skip'); return; }
       case 'clear': return dispatch({ type: 'CLEAR_EDGES' });
       case 'submit': return dispatch({ type: 'SUBMIT' });
       case 'next-task': return dispatch({ type: 'NEXT_TASK' });
