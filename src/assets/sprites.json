@@ -203,6 +203,30 @@
    }
   }
  },
+ "blueprint": {
+  "w": 16,
+  "h": 16,
+  "fps": 4,
+  "states": {
+   "idle": {
+    "x": 320,
+    "y": 72,
+    "frames": 1
+   }
+  }
+ },
+ "sunset": {
+  "w": 16,
+  "h": 16,
+  "fps": 4,
+  "states": {
+   "idle": {
+    "x": 336,
+    "y": 72,
+    "frames": 1
+   }
+  }
+ },
  "ship_part": {
   "w": 16,
   "h": 16,

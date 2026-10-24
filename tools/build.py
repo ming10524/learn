@@ -28,13 +28,14 @@ def _data_uri(path: Path) -> str:
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
 
-def build_assets(src_dir: Path) -> str:
-    png = src_dir / "assets" / "sprites.png"
-    manifest = src_dir / "assets" / "sprites.json"
+def build_assets(src_dir: Path, assets_dir: Path | None = None) -> str:
+    assets_dir = Path(assets_dir) if assets_dir else Path(src_dir) / "assets"
+    png = assets_dir / "sprites.png"
+    manifest = assets_dir / "sprites.json"
     if not png.exists() or not manifest.exists():
         return EMPTY_ASSETS
     backgrounds = {}
-    for bg in sorted((src_dir / "assets").glob("bg_*.png")):
+    for bg in sorted(assets_dir.glob("bg_*.png")):
         backgrounds[bg.stem] = _data_uri(bg)
     data = {
         "sprites": {
@@ -78,6 +79,6 @@ def build(src_dir: Path, out_file: Path) -> None:
 
 
 if __name__ == "__main__":
-    out = ROOT / "dist" / "k8s-pikmin.html"
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "dist" / "k8s-pikmin.html"
     build(ROOT / "src", out)
     print(f"已輸出 {out} ({out.stat().st_size} bytes)")

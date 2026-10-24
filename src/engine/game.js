@@ -12,22 +12,6 @@
   const NODE_BY_ID = new Map(BLUEPRINT.nodes.map((n) => [n.id, n]));
   const STAR_FLOWER = ['flower_leaf', 'flower_bud', 'flower_bloom'];
   const AREA_NAMES = { 1: '衝擊地點', 2: '希望之森', 3: '森之臍', 4: '遙遠的泉水', 5: '最終試煉' };
-  // 計畫的 30 關（id、區域、顏色、主題）；不在 LEVELS 的關卡在首頁顯示「尚未開放」
-  const PLAN = [
-    ['what-is-k8s', 1, 'red', '什麼是 Kubernetes'], ['components', 1, 'red', '叢集元件'],
-    ['kubectl-basics', 1, 'red', 'kubectl 與 context'], ['local-cluster', 1, 'red', '本機叢集 kind/minikube/k3d'],
-    ['pod-basics', 2, 'red', '第一個 Pod'], ['pod-lifecycle', 2, 'red', 'Pod 的一生'], ['probes', 2, 'red', 'Probe'],
-    ['deployment', 2, 'red', 'Deployment 與 ReplicaSet'], ['service', 2, 'yellow', 'Service'],
-    ['gateway', 2, 'yellow', 'Gateway API'], ['namespace', 2, 'yellow', 'Namespace 與 Label'],
-    ['sidecar', 2, 'red', 'initContainers 與 native sidecar'], ['strategies', 3, 'red', '部署策略總覽'],
-    ['rolling-update', 3, 'red', 'RollingUpdate 參數與 rollout'], ['blue-green', 3, 'yellow', 'Blue/Green'],
-    ['canary', 3, 'yellow', 'Canary'], ['volumes', 4, 'blue', 'Volume 與 emptyDir'], ['configmap', 4, 'blue', 'ConfigMap'],
-    ['secret', 4, 'blue', 'Secret'], ['storage', 4, 'blue', 'PV / PVC / StorageClass'], ['statefulset', 4, 'blue', 'StatefulSet'],
-    ['resources', 4, 'red', 'requests / limits / QoS'], ['limitrange', 4, 'red', 'LimitRange 與 ResourceQuota'],
-    ['metrics', 4, 'red', 'Metrics Server 與 kubectl top'], ['hpa', 4, 'red', 'HPA'], ['vpa', 4, 'red', 'VPA 與 in-place resize'],
-    ['rbac', 5, 'yellow', 'RBAC'], ['pod-security', 5, 'red', 'Pod Security 與 securityContext'],
-    ['helm', 5, 'blue', 'Helm 與 Kustomize'], ['final-deploy', 5, 'red', '總關：從零部署'],
-  ].map(([id, area, color, title], i) => ({ id, order: i + 1, area, color, title }));
   const NEXT_LEARN = [
     ['Operator／CRD', '用自訂資源把維運經驗寫成程式，讓叢集自己照顧資料庫這類複雜服務。'],
     ['GitOps（Argo CD／Flux）', '把 YAML 放進 Git，由工具自動同步到叢集，每次變更都有紀錄可回溯。'],
@@ -104,14 +88,7 @@
     const parts = partsCount();
     const open = unlockedCount(s, LEVELS);
     const openIds = new Set(SORTED.slice(0, open).map((l) => l.id));
-    const slot = (p) => {
-      const l = levelById(p.id);
-      if (!l) {
-        return '<li><button class="level-item locked planned" disabled>' +
-          '<span class="lv-dot" data-color="' + esc(p.color) + '"></span>' +
-          '<span class="lv-name">第 ' + p.order + ' 關　' + esc(p.title) + '</span>' +
-          '<span class="lv-stars">尚未開放</span></button></li>';
-      }
+    const slot = (l) => {
       const locked = !openIds.has(l.id);
       const st = starsOf(l.id);
       return '<li><button class="level-item' + (locked ? ' locked' : '') + '" data-action="start" data-level="' + esc(l.id) + '"' + (locked ? ' disabled' : '') + '>' +
@@ -121,7 +98,7 @@
         '</button></li>';
     };
     const areas = [1, 2, 3, 4, 5].map((a) => '<section class="area"><h2 class="area-title">區域 ' + a + '　' + esc(AREA_NAMES[a]) + '</h2>' +
-      '<ul class="level-list">' + PLAN.filter((p) => p.area === a).map(slot).join('') + '</ul></section>').join('');
+      '<ul class="level-list">' + SORTED.filter((l) => l.area === a).map(slot).join('') + '</ul></section>').join('');
     return '<header class="home-head"><h1>皮克敏 × Kubernetes</h1>' +
       '<p class="stats"><span>零件 ' + parts + '/' + TOTAL_PARTS + '</span><span>第 ' + open + ' 天</span></p></header>' +
       '<div class="row">' + btn('intro', '故事與角色') + btn('blueprint', '藍圖') + btn('reset', '重置進度', '', 'btn-ghost') + '</div>' + areas;
@@ -336,8 +313,8 @@
     ['pikmin_blue', '藍皮克敏', '儲存：Volume、ConfigMap、Secret、PVC'],
     ['onion_red', '洋蔥', 'Deployment／ReplicaSet：裡面的數量就是 replicas'],
     ['bulborb', '紅章魚蟲', '事故：CrashLoopBackOff、OOMKilled 等'],
-    ['ship_part', '太空船藍圖', '架構圖：零件越多，看得越完整'],
-    ['flower_bud', '日落', '關卡計時：只影響星星數，不會失敗'],
+    ['blueprint', '太空船藍圖', '架構圖：零件越多，看得越完整'],
+    ['sunset', '日落', '關卡計時：只影響星星數，不會失敗'],
   ];
   function renderIntro() {
     const rows = INTRO_ROLES.map(([sp, name, k8s]) => '<tr><th scope="row"><span class="intro-icon">' + staticSprite(sp, sp.startsWith('onion') || sp === 'bulborb' ? 1 : 2) + '</span>' + esc(name) + '</th>' +
@@ -507,7 +484,9 @@
   app.addEventListener('change', (ev) => {
     if (!ev.target.classList || !ev.target.classList.contains('slider-input')) return;
     if (!sliderTask()) return;
+    const hadFocus = document.activeElement === ev.target; // 鍵盤調整時，重繪後把焦點還給拉桿
     dispatch({ type: 'SET_SLIDER', value: Number(ev.target.value) });
+    if (hadFocus) { const el = app.querySelector('.slider-input'); if (el) el.focus({ preventScroll: true }); }
   });
 
   render();

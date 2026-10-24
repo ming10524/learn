@@ -628,6 +628,37 @@ def background(n):
     return c.scaled(2)
 
 
+# ---------------------------------------------------------------- 介紹頁圖示 16x16
+def blueprint_icon():
+    """藍圖：藍底方格紙，上面一個六角形節點。"""
+    c = Canvas(16, 16)
+    paper, grid, ink = hexc("#2457c5"), hexc("#3b74e0"), hexc("#dbe9ff")
+    c.rect(1, 1, 14, 14, paper)
+    for i in (4, 8, 11):
+        c.rect(1, i, 14, 1, grid)
+        c.rect(i, 1, 1, 14, grid)
+    for x, y in ((7, 4), (8, 4), (5, 5), (6, 5), (9, 5), (10, 5), (4, 6), (11, 6), (4, 7), (11, 7), (4, 8), (11, 8),
+                 (5, 9), (6, 9), (9, 9), (10, 9), (7, 10), (8, 10)):
+        c.set(x, y, ink)
+    c.rect(7, 7, 2, 1, ink)
+    c.line(8, 10, 8, 13, ink)
+    c.outline(hexc("#12306e"))
+    return c
+
+
+def sunset_icon():
+    """日落：橘色太陽沉到地平線下一半，天空漸層。"""
+    c = Canvas(16, 16)
+    sky_hi, sky_lo, sun, sun_hi, ground = hexc("#5b3f8a"), hexc("#e8743c"), hexc("#ffb13b"), hexc("#ffe08a"), hexc("#2f5d2a")
+    for y in range(0, 11):
+        c.rect(0, y, 16, 1, mix(sky_hi, sky_lo, y / 10))
+    c.ellipse(8.0, 10.0, 4.5, 4.5, sun, lambda nx, ny: sun_hi if ny < -0.45 else None)
+    c.rect(0, 11, 16, 5, ground)
+    c.rect(0, 11, 16, 1, hexc("#4a8a3c"))
+    c.outline(hexc("#1c1430"))
+    return c
+
+
 # ---------------------------------------------------------------- 組裝
 def build_sheet():
     sheet = Canvas(SHEET_W, SHEET_H)
@@ -669,24 +700,28 @@ def build_sheet():
     ])
     for i, kind in enumerate(("leaf", "bud", "bloom")):
         place(f"flower_{kind}", 12, 12, FPS, [("idle", 272 + i * 12, 72, [flower(kind)])])
+    place("blueprint", 16, 16, FPS, [("idle", 320, 72, [blueprint_icon()])])
+    place("sunset", 16, 16, FPS, [("idle", 336, 72, [sunset_icon()])])
     parts = [part(i % 10, PART_TINTS[i // 10]) for i in range(30)]
     place("ship_part", 16, 16, FPS, [("idle", 0, 120, parts)])
     return sheet, manifest
 
 
-def main():
-    OUT.mkdir(parents=True, exist_ok=True)
+def main(out_dir=OUT):
+    """產生全部資產到 out_dir（預設 src/assets）。測試可指定暫存目錄，不覆寫版控檔案。"""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
     sheet, manifest = build_sheet()
-    (OUT / "sprites.png").write_bytes(sheet.png_bytes())
-    (OUT / "sprites.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    (out_dir / "sprites.png").write_bytes(sheet.png_bytes())
+    (out_dir / "sprites.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for n in AREAS:
-        (OUT / f"bg_{n}.png").write_bytes(background(n).png_bytes())
+        (out_dir / f"bg_{n}.png").write_bytes(background(n).png_bytes())
     # assets.js 與 build.py 內嵌內容共用同一個組裝函式
     sys.path.insert(0, str(ROOT / "tools"))
     from build import build_assets
-    (OUT / "assets.js").write_text(build_assets(ROOT / "src") + "\n", encoding="utf-8")
-    print(f"已輸出 {OUT}：sprites.png {SHEET_W}x{SHEET_H}、{len(manifest)} 個 sprite、bg_1..5、assets.js")
+    (out_dir / "assets.js").write_text(build_assets(ROOT / "src", assets_dir=out_dir) + "\n", encoding="utf-8")
+    print(f"已輸出 {out_dir}：sprites.png {SHEET_W}x{SHEET_H}、{len(manifest)} 個 sprite、bg_1..5、assets.js")
 
 
 if __name__ == "__main__":
-    main()
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 else OUT)
