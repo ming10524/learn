@@ -291,7 +291,50 @@
       '<div class="part">' + staticSprite('ship_part', 6, level.order - 1) + '<p>' + esc(level.partName) + '</p></div>' +
       '<div class="flowers">' + flowers + '</div><p class="stars">' + starText(stars) + '</p>' +
       '<p>真實世界的指令：</p><code class="real">' + esc(level.realWorld) + '</code>' +
-      (level.final ? btn('ending', '起飛', '', 'btn-wide btn-go') : btn('home', '回首頁', '', 'btn-wide')) + '</section>';
+      (level.final ? btn('ending', '起飛', '', 'btn-wide btn-go')
+        : isLastOfArea(level) && ui.firstClear ? btn('area-clear', '繼續', '', 'btn-wide btn-go')
+          : btn('home', '回首頁', '', 'btn-wide')) + '</section>';
+  }
+  const areaLevels = (area) => SORTED.filter((l) => l.area === area);
+  const isLastOfArea = (level) => areaLevels(level.area).slice(-1)[0].id === level.id;
+
+  // ---------- 過場動畫（純 CSS keyframes + 現有 sprite；「跳過」直接跳到最後一幀） ----------
+  // 區域主題色：每隻皮克敏依序取色
+  const AREA_COLORS = { 1: ['red'], 2: ['red', 'red', 'yellow'], 3: ['yellow', 'red'], 4: ['blue', 'blue', 'red'], 5: ['red', 'yellow', 'blue'] };
+  function stagePikmin(colors, count, partFrom, walkSec) {
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      const color = colors[i % colors.length];
+      const part = partFrom === null ? '' : '<span class="st-part">' + staticSprite('ship_part', 2, partFrom + i) + '</span>';
+      const row = count <= 6 ? 0 : i % 2; // 回程列隊：6 隻以內排一列，更多排兩列
+      const col = count <= 6 ? i : Math.floor(i / 2);
+      html += '<div class="st-pikmin" style="--d:' + (i * 0.15).toFixed(2) + 's;--walk:' + walkSec + 's;--lane:' + row + ';--home:' + (30 + col * 24 + row * 12) + 'px">' + part + animSprite('pikmin_' + color, 'carry', 2) + '</div>';
+    }
+    return html;
+  }
+  const stageButtons = (goAction) => '<div class="row stage-row">' + btn('skip', '跳過', '', 'btn-ghost') + btn(goAction, '繼續', '', 'btn-go') + '</div>';
+  function renderAreaClear() {
+    const level = levelById(state.levelId);
+    const levels = areaLevels(level.area);
+    const parts = levels.map((l, i) => '<li style="--d:' + (i * 0.15 + 1.85).toFixed(2) + 's">' + staticSprite('ship_part', 2, l.order - 1) + '<span>' + esc(l.partName) + '</span></li>').join('');
+    return '<section class="cut"><h2>區域 ' + level.area + ' 完成　' + esc(AREA_NAMES[level.area]) + '</h2>' +
+      '<div class="stage stage-area" data-area="' + esc(level.area) + '" style="--n:' + levels.length + '">' +
+      '<div class="st-ship" style="--n:' + levels.length + '">' + staticSprite('ship', 2, 0, 'broken') + '</div>' +
+      '<div class="st-olimar">' + animSprite('olimar', 'whistle', 2) + '</div>' +
+      stagePikmin(AREA_COLORS[level.area], levels.length, levels[0].order - 1, 4.4) + '</div>' +
+      '<p class="dim">皮克敏把這一區找回的零件扛回太空船：</p><ul class="st-parts">' + parts + '</ul>' + stageButtons('home') + '</section>';
+  }
+  function renderLaunch() {
+    const level = levelById(state.levelId);
+    return '<section class="cut"><h2>最後一個零件：' + esc(level.partName) + '</h2>' +
+      '<div class="stage stage-launch" data-area="5">' +
+      '<div class="st-night"></div>' +
+      '<div class="st-ship st-broken">' + staticSprite('ship', 2, 0, 'broken') + '</div>' +
+      '<div class="st-rocket"><div class="st-ship st-fixed">' + staticSprite('ship', 2, 0, 'complete') + '</div><div class="st-flame"></div></div>' +
+      '<div class="st-olimar st-board">' + animSprite('olimar', 'whistle', 2) + '</div>' +
+      stagePikmin(AREA_COLORS[5], 6, level.order - 1, 3) +
+      '<p class="st-title">起飛！</p></div>' +
+      '<p class="dim">零件 ' + partsCount() + '/' + TOTAL_PARTS + '　太空船修好了，歐利馬要回家了。</p>' + stageButtons('launch-done') + '</section>';
   }
 
   function renderEnding() {
@@ -365,11 +408,12 @@
     const level = state.levelId && levelById(state.levelId);
     const view = state.screen === 'level' ? renderLevel() : state.screen === 'result' ? renderResult()
       : state.screen === 'ending' ? renderEnding() : state.screen === 'blueprint' ? renderBlueprintScreen()
+      : state.screen === 'area-clear' ? renderAreaClear() : state.screen === 'launch' ? renderLaunch()
       : state.screen === 'intro' ? renderIntro() : renderHome();
     const color = level ? level.color : 'red';
     app.className = 'screen-' + state.screen;
     // 右上角的皮克敏：作答時與藍圖畫面隱藏，避免擋住題目與按鈕
-    const buddy = (state.screen === 'level' && state.phase === 'task') || state.screen === 'blueprint' || state.screen === 'intro' ? '' : '<div class="buddy">' + animSprite('pikmin_' + color, 'idle', 2) + '</div>';
+    const buddy = (state.screen === 'level' && state.phase === 'task') || ['blueprint', 'intro', 'area-clear', 'launch'].includes(state.screen) ? '' : '<div class="buddy">' + animSprite('pikmin_' + color, 'idle', 2) + '</div>';
     app.innerHTML = view + buddy;
     app.querySelectorAll('[data-sprite]').forEach((el) => {
       sprites.push(mountSprite(el, MANIFEST, el.dataset.sprite, el.dataset.state, Number(el.dataset.scale)));
@@ -403,14 +447,14 @@
   function dispatch(action) {
     const prev = state;
     state = reduce(state, action, { levels: LEVELS, check: CHECK });
-    if (prev.screen !== 'result' && state.screen === 'result') {
-      save.recordResult(state.levelId, starsFor(state.wrong));
-    }
+    const entering = prev.screen !== 'result' && state.screen === 'result';
+    const firstClear = entering && !save.load().stars[state.levelId]; // 重玩舊關卡不重播區域動畫
+    if (entering) save.recordResult(state.levelId, starsFor(state.wrong));
     const key = state.screen === 'level' && state.phase === 'task' ? state.levelId + '#' + state.taskIndex : null;
     if (key !== ui.taskKey) ui = { taskKey: key, slot: 0 };
+    if (entering) ui.firstClear = firstClear;
     render();
-    if (action.type === 'NEXT_CARD' || action.type === 'START_LEVEL' || action.type === 'NEXT_TASK' || action.type === 'SHOW_ENDING' ||
-      action.type === 'OPEN_INTRO' || action.type === 'CLOSE_INTRO') window.scrollTo(0, 0);
+    if (['NEXT_CARD', 'START_LEVEL', 'NEXT_TASK', 'SHOW_ENDING', 'FINISH_LAUNCH', 'SHOW_AREA_CLEAR', 'OPEN_INTRO', 'CLOSE_INTRO'].includes(action.type)) window.scrollTo(0, 0);
     else if (action.type === 'SUBMIT') {
       // 讓回饋卡與下方的按鈕一起進入畫面
       // sprite 在下一個 frame 才撐開高度，所以延後一個 frame 再捲動
@@ -449,6 +493,9 @@
       case 'item': return dispatch({ type: 'PICK_ITEM', index: idx });
       case 'bucket': return dispatch({ type: 'PICK_BUCKET', index: idx });
       case 'ending': return dispatch({ type: 'SHOW_ENDING' });
+      case 'area-clear': return dispatch({ type: 'SHOW_AREA_CLEAR' });
+      case 'launch-done': return dispatch({ type: 'FINISH_LAUNCH' });
+      case 'skip': { const st = app.querySelector('.stage'); if (st) st.classList.add('skip'); return; }
       case 'clear': return dispatch({ type: 'CLEAR_EDGES' });
       case 'submit': return dispatch({ type: 'SUBMIT' });
       case 'next-task': return dispatch({ type: 'NEXT_TASK' });

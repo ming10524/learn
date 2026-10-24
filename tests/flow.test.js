@@ -308,9 +308,41 @@ test('純小測驗（diagnose 無 output）、final 關卡 SHOW_ENDING 只在 re
   };
   const r = finish('M');
   const e = run2(r, { type: 'SHOW_ENDING' });
-  assert.equal(e.screen, 'ending');
+  assert.equal(e.screen, 'launch', '先進起飛動畫');
+  assert.equal(run2(e, { type: 'SHOW_ENDING' }), e, 'launch 畫面再送 SHOW_ENDING 無效');
+  const credits = run2(e, { type: 'FINISH_LAUNCH' });
+  assert.equal(credits.screen, 'ending');
+  assert.equal(run2(r, { type: 'FINISH_LAUNCH' }), r, 'FINISH_LAUNCH 只在 launch 有效');
   assert.equal(run2(e, { type: 'GO_HOME' }).screen, 'home');
+  assert.equal(run2(credits, { type: 'GO_HOME' }).screen, 'home');
   const rp = finish('P');
   assert.equal(run2(rp, { type: 'SHOW_ENDING' }), rp, '非 final 關卡 SHOW_ENDING 無效');
   assert.equal(run2(initialState([M], {}), { type: 'SHOW_ENDING' }).screen, 'home');
+});
+
+test('SHOW_AREA_CLEAR 只在「該區最後一關、非 final」的 result 有效', () => {
+  // A1、A2 同區域 1；A2 是區域最後一關。F 是 final（區域 2）。
+  const base = { ...P, final: false };
+  const A1 = { ...base, id: 'A1', area: 1, order: 1 };
+  const A2 = { ...base, id: 'A2', area: 1, order: 2 };
+  const F = { ...M, id: 'F', area: 2, order: 3, final: true };
+  const ctx3 = { levels: [A2, F, A1], check }; // 故意不排序
+  const run3 = (s, ...as) => as.reduce((st, a) => reduce(st, a, ctx3), s);
+  const finish3 = (id) => run3(initialState(ctx3.levels, {}), { type: 'START_LEVEL', levelId: id }, { type: 'NEXT_CARD' }, { type: 'NEXT_CARD' },
+    { type: 'PICK_ITEM', index: 0 }, { type: 'PICK_BUCKET', index: 0 }, { type: 'PICK_ITEM', index: 1 }, { type: 'PICK_BUCKET', index: 1 },
+    { type: 'PICK_ITEM', index: 2 }, { type: 'PICK_BUCKET', index: 1 }, { type: 'SUBMIT' }, NEXT,
+    { type: 'SET_SLIDER', value: 3 }, { type: 'SUBMIT' }, NEXT, { type: 'PICK_OPTION', index: 0 }, { type: 'SUBMIT' }, NEXT);
+  const r1 = finish3('A1');
+  assert.equal(r1.screen, 'result');
+  assert.equal(run3(r1, { type: 'SHOW_AREA_CLEAR' }), r1, 'A1 不是區域最後一關');
+  const r2 = finish3('A2');
+  const ac = run3(r2, { type: 'SHOW_AREA_CLEAR' });
+  assert.equal(ac.screen, 'area-clear');
+  assert.equal(ac.levelId, 'A2', '保留 levelId 讓畫面知道是哪一區');
+  assert.equal(run3(ac, { type: 'SHOW_AREA_CLEAR' }), ac, '重複送無效');
+  assert.equal(run3(ac, { type: 'GO_HOME' }).screen, 'home');
+  const rf = finish3('F');
+  assert.equal(run3(rf, { type: 'SHOW_AREA_CLEAR' }), rf, 'final 關卡走 SHOW_ENDING，不走區域動畫');
+  // 非 result 畫面無效
+  assert.equal(run3(initialState(ctx3.levels, {}), { type: 'SHOW_AREA_CLEAR' }).screen, 'home');
 });

@@ -130,9 +130,19 @@ function reduce(state, action, ctx) {
       return { ...state, taskIndex: next, taskState: freshTaskState(level.tasks[next]) };
     }
     case 'SHOW_ENDING':
-      // 只有總關（final）的結算畫面能進結尾
+      // 只有總關（final）的結算畫面能進起飛動畫；動畫結束後 FINISH_LAUNCH 進結尾頁
       if (state.screen !== 'result' || !level || !level.final) return state;
+      return { ...state, screen: 'launch' };
+    case 'FINISH_LAUNCH':
+      if (state.screen !== 'launch') return state;
       return { ...state, screen: 'ending' };
+    case 'SHOW_AREA_CLEAR': {
+      // 只有「該區域最後一關（order 最大）且非 final」的結算畫面能進區域完成動畫
+      if (state.screen !== 'result' || !level || level.final) return state;
+      const last = ctx.levels.filter((l) => l.area === level.area).reduce((m, l) => (!m || l.order > m.order ? l : m), null);
+      if (!last || last.id !== level.id) return state;
+      return { ...state, screen: 'area-clear' };
+    }
     case 'OPEN_BLUEPRINT':
       if (state.screen === 'intro') return state;
       return { ...state, returnScreen: state.screen, screen: 'blueprint' };
