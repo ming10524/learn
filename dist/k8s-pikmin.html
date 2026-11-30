@@ -400,7 +400,7 @@ const LEVELS = [
     title: '什麼是 Kubernetes',
     color: 'red',
     partName: '雷達',
-    blueprintFocus: ['pod'],
+    blueprintFocus: ['c-pod', 'apiserver'],
     story: [
       '歐利馬的太空船撞上一顆陌生星球，零件散落一地。',
       '他聽說這裡有一群會聽指揮的小生物：皮克敏。要找回雷達，得先懂指揮牠們的規則：Kubernetes。',
@@ -452,7 +452,7 @@ const LEVELS = [
     title: '叢集元件',
     color: 'red',
     partName: '控制面板',
-    blueprintFocus: ['pod'],
+    blueprintFocus: ['apiserver', 'scheduler', 'ctrl-mgr', 'etcd', 'kubelet'],
     story: [
       '太空船的控制面板亮了起來，上面畫著整座叢集的分工圖。',
       '指揮中心叫 Control Plane，前線工地叫 Node。歐利馬得先搞懂誰負責什麼。',
@@ -507,7 +507,7 @@ const LEVELS = [
     title: 'kubectl 與 context',
     color: 'red',
     partName: '通訊天線',
-    blueprintFocus: ['pod'],
+    blueprintFocus: ['user', 'apiserver'],
     story: [
       '歐利馬撿到一支遙控器，一按下去皮克敏就有回應。這支遙控器就是 kubectl。',
       '通訊天線就在前方。遙控器能切換頻道，對不同叢集下指令，按錯頻道可就糟了！',
@@ -563,7 +563,7 @@ const LEVELS = [
     title: '本機叢集',
     color: 'red',
     partName: '起落架',
-    blueprintFocus: ['pod'],
+    blueprintFocus: ['apiserver', 'kubelet', 'runtime'],
     story: [
       '想練習指揮皮克敏，又不想碰正式環境？歐利馬決定先在自己的電腦上蓋一座迷你叢集。',
       '三位工匠推薦 kind、minikube、k3d。挑一個順手的，練熟了再去扛起落架！',
