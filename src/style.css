@@ -48,6 +48,7 @@ body {
 svg.blueprint { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
 svg.blueprint text { font-family: inherit; text-anchor: middle; fill: var(--text); pointer-events: none; }
 svg.blueprint .abbr { font-size: 15px; font-weight: 700; fill: #fff; }
+svg.blueprint .abbr.long { font-size: 12px; }
 svg.blueprint .label { font-size: 11px; fill: var(--text-dim); }
 svg.blueprint .group-label { font-size: 13px; text-anchor: start; fill: var(--text-dim); }
 /* 群組框：cluster 虛線、namespace 淺色、Node 實線 */

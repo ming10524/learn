@@ -230,3 +230,12 @@ test('renderBlueprint: mirrorOf 群組畫出 ghost 複本，沒有 data-node', (
   const locked = renderBlueprint(bp, { unlocked: new Set() });
   assert.match(locked, /class="ghost-node locked"/);
 });
+
+test('renderBlueprint: 縮寫超過 6 個字時縮小字級，避免超出六角形', () => {
+  const bp = { width: 200, height: 200, groups: [], edges: [],
+    nodes: [{ id: 'k', abbr: 'kubelet', label: 'kubelet', x: 50, y: 50, color: 'grey', unlockLevel: 'x' },
+      { id: 'd', abbr: 'deploy', label: 'Deployment', x: 150, y: 50, color: 'red', unlockLevel: 'x' }] };
+  const svg = renderBlueprint(bp, { unlocked: new Set(['x']) });
+  assert.match(svg, /<text class="abbr long"[^>]*>kubelet</);
+  assert.match(svg, /<text class="abbr"[^>]*>deploy</);
+});

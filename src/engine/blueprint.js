@@ -34,6 +34,12 @@ function bpLabel(n) {
   return '<text class="label" x="' + n.x + '" y="' + (n.y + BP_HEX_R + 14) + '">' + bpEsc(n.label) + '</text>';
 }
 
+// 六角形內的縮寫；超過 6 個字改用小字級（class long），避免超出六角形。
+function bpAbbr(x, y, abbr) {
+  const cls = String(abbr).length > 6 ? 'abbr long' : 'abbr';
+  return '<text class="' + cls + '" x="' + x + '" y="' + (y + 5) + '">' + bpEsc(abbr) + '</text>';
+}
+
 // 名稱是否會畫出來（與 bpLabel 同條件）；名稱框半寬為估計值（11px 字，約 6.6px／字）。
 function bpHasLabel(n) {
   return String(n.label).toLowerCase() !== String(n.abbr).toLowerCase();
@@ -177,7 +183,7 @@ function renderBlueprint(bp, opts) {
       const m = shift(n);
       out.push('<g class="ghost-node' + (isOpen(n) ? '' : ' locked') + '" data-color="' + bpEsc(n.color) + '" style="pointer-events:none">' +
         '<polygon points="' + bpHexPoints(m.x, m.y, BP_HEX_R) + '"/>' +
-        (mini ? '' : '<text class="abbr" x="' + m.x + '" y="' + (m.y + 5) + '">' + bpEsc(n.abbr) + '</text>' + bpLabel(m)) +
+        (mini ? '' : bpAbbr(m.x, m.y, n.abbr) + bpLabel(m)) +
         '</g>');
     }
   }
@@ -194,7 +200,7 @@ function renderBlueprint(bp, opts) {
       (n.id === 'pod' && pikmin ? bpPikminImage(n.x, n.y, pikmin) : '') +
       (mini ? '' :
         '<circle class="hit" cx="' + n.x + '" cy="' + n.y + '" r="' + BP_HIT_R + '" fill="transparent"/>' +
-        '<text class="abbr" x="' + n.x + '" y="' + (n.y + 5) + '">' + bpEsc(n.abbr) + '</text>' +
+        bpAbbr(n.x, n.y, n.abbr) +
         bpLabel(n)) +
       '</g>');
   }
