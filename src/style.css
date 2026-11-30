@@ -65,11 +65,14 @@ svg.blueprint [data-color="yellow"] .abbr { fill: #2a2a2a; }
 svg.blueprint .node { cursor: pointer; }
 /* 未解鎖：灰色剪影，不可點 */
 svg.blueprint .node.locked polygon,
+svg.blueprint .ghost-node.locked polygon,
 svg.blueprint .ghost-pod.locked polygon { fill: var(--bp-locked); stroke: #46524a; }
 svg.blueprint .node.locked .abbr,
+svg.blueprint .ghost-node.locked .abbr,
 svg.blueprint .ghost-pod.locked .abbr { fill: #8e9a90; }
 svg.blueprint .locked image { opacity: 0.25; filter: grayscale(1); }
-svg.blueprint .ghost-pod { opacity: 0.6; }
+svg.blueprint .ghost-pod,
+svg.blueprint .ghost-node { opacity: 0.6; }
 /* 連線：own 實線、ref 虛線 */
 svg.blueprint .edge { stroke: var(--bp-line); stroke-width: 2; fill: none; }
 svg.blueprint .edge.ref { stroke-dasharray: 6 5; }

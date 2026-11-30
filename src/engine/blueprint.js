@@ -154,6 +154,34 @@ function renderBlueprint(bp, opts) {
     }
   }
 
+  // mirrorOf 群組：把來源群組的節點與內部連線平移，畫成不可點的 ghost 複本
+  for (const g of bp.groups) {
+    const src = g.mirrorOf && bp.groups.find((x) => x.id === g.mirrorOf);
+    if (!src) continue;
+    const dx = g.x - src.x;
+    const dy = g.y - src.y;
+    const shift = (n) => Object.assign({}, n, { x: n.x + dx, y: n.y + dy });
+    const inSrc = (n) => !!n && n.group === src.id;
+    for (const e of bp.edges) {
+      const a = nodes.get(e.from);
+      const b = nodes.get(e.to);
+      if (!inSrc(a) || !inSrc(b)) continue;
+      const [x1, y1, x2, y2] = bpEdgeEnds(shift(a), shift(b));
+      const locked = !isOpen(a) || !isOpen(b);
+      out.push('<line class="edge ' + bpEsc(e.kind) + ' ghost' + (locked ? ' locked' : '') + '"' +
+        ' x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"' +
+        ' marker-end="url(#bp-arrow-' + (locked ? 'locked' : bpEsc(e.kind)) + ')"/>');
+    }
+    for (const n of bp.nodes) {
+      if (!inSrc(n)) continue;
+      const m = shift(n);
+      out.push('<g class="ghost-node' + (isOpen(n) ? '' : ' locked') + '" data-color="' + bpEsc(n.color) + '" style="pointer-events:none">' +
+        '<polygon points="' + bpHexPoints(m.x, m.y, BP_HEX_R) + '"/>' +
+        (mini ? '' : '<text class="abbr" x="' + m.x + '" y="' + (m.y + 5) + '">' + bpEsc(n.abbr) + '</text>' + bpLabel(m)) +
+        '</g>');
+    }
+  }
+
   // 節點：六角形 + 縮寫 + 名稱
   for (const n of bp.nodes) {
     const open = isOpen(n);
