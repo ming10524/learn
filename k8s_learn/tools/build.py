@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JS_ORDER = [
     "data/levels.js",
     "data/blueprint.js",
+    "data/components.js",
     "engine/validate.js",
     "engine/interactions.js",
     "engine/save.js",

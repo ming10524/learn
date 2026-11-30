@@ -30,8 +30,66 @@ function bpPikminImage(cx, cy, href) {
 
 // 節點名稱：畫在六角形下方。名稱與縮寫相同時不畫（避免重複，也避免被連線穿過）。
 function bpLabel(n) {
-  if (String(n.label).toLowerCase() === String(n.abbr).toLowerCase()) return '';
+  if (!bpHasLabel(n)) return '';
   return '<text class="label" x="' + n.x + '" y="' + (n.y + BP_HEX_R + 14) + '">' + bpEsc(n.label) + '</text>';
+}
+
+// 六角形內的縮寫；超過 6 個字改用小字級（class long），避免超出六角形。
+function bpAbbr(x, y, abbr) {
+  const cls = String(abbr).length > 6 ? 'abbr long' : 'abbr';
+  return '<text class="' + cls + '" x="' + x + '" y="' + (y + 5) + '">' + bpEsc(abbr) + '</text>';
+}
+
+// 名稱是否會畫出來（與 bpLabel 同條件）；名稱框半寬為估計值（11px 字，約 6.6px／字）。
+function bpHasLabel(n) {
+  return String(n.label).toLowerCase() !== String(n.abbr).toLowerCase();
+}
+const BP_LABEL_BOTTOM = BP_HEX_R + 22; // 名稱文字下緣（相對中心點）
+
+// bpEdgeEnds(a, b) -> [x1, y1, x2, y2]：連線兩端縮到六角形邊緣；
+// 線往下穿過自己的名稱時，起點（或終點）退到名稱下方，避免線壓字。
+function bpEdgeEnds(a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const crossesLabel = (n, dirY, dirX) => {
+    if (!bpHasLabel(n) || dirY <= 0) return false;
+    const atY = BP_HEX_R + 10; // 名稱文字中線
+    const half = String(n.label).length * 3.3 + 12;
+    return Math.abs(dirX * atY / dirY) < half;
+  };
+  let s = BP_HEX_R + 2;
+  let t = BP_HEX_R + 2;
+  if (crossesLabel(a, dy, dx)) s = Math.max(s, BP_LABEL_BOTTOM * len / dy);
+  if (crossesLabel(b, -dy, -dx)) t = Math.max(t, BP_LABEL_BOTTOM * len / -dy);
+  return [a.x + dx * s / len, a.y + dy * s / len, b.x - dx * t / len, b.y - dy * t / len];
+}
+
+// 圖例：顏色、線型、框線各代表什麼（只在完整版畫）。
+function bpLegend(lg) {
+  const out = ['<g class="legend">'];
+  out.push('<text class="legend-title" x="' + lg.x + '" y="' + lg.y + '">圖例</text>');
+  const rowH = 20;
+  lg.colors.forEach(([color, text], i) => {
+    const cx = lg.x + 8;
+    const cy = lg.y + 18 + i * rowH;
+    out.push('<g data-color="' + bpEsc(color) + '"><polygon points="' + bpHexPoints(cx, cy, 7) + '"/></g>' +
+      '<text class="legend-text" x="' + (cx + 14) + '" y="' + (cy + 4) + '">' + bpEsc(text) + '</text>');
+  });
+  const x2 = lg.x + lg.colWidth;
+  lg.lines.forEach(([kind, text], i) => {
+    const y = lg.y + 18 + i * rowH;
+    out.push('<line class="edge ' + bpEsc(kind) + '" x1="' + x2 + '" y1="' + y + '" x2="' + (x2 + 26) + '" y2="' + y + '"' +
+      ' marker-end="url(#bp-arrow-' + bpEsc(kind) + ')"/>' +
+      '<text class="legend-text" x="' + (x2 + 34) + '" y="' + (y + 4) + '">' + bpEsc(text) + '</text>');
+  });
+  lg.boxes.forEach(([style, text], i) => {
+    const y = lg.y + 18 + (lg.lines.length + i) * rowH;
+    out.push('<g class="group ' + bpEsc(style) + '"><rect x="' + x2 + '" y="' + (y - 7) + '" width="26" height="14" rx="3"/></g>' +
+      '<text class="legend-text" x="' + (x2 + 34) + '" y="' + (y + 4) + '">' + bpEsc(text) + '</text>');
+  });
+  out.push('</g>');
+  return out.join('');
 }
 
 // renderBlueprint(bp, { unlocked: Set<levelId>, focus?: string[], assets?: { pikmin?: string }, mini?: boolean }) -> SVG 字串
@@ -46,7 +104,7 @@ function renderBlueprint(bp, opts) {
   const out = [];
 
   // mini：整張圖。完整版：寬 360 的 2 倍縮放視窗，置於上方中央，其餘靠 attachPanZoom 平移。
-  const vbW = mini ? bp.width : Math.min(BP_INITIAL_W, bp.width);
+  const vbW = mini ? bp.width : Math.min(bp.initialWidth || BP_INITIAL_W, bp.width);
   const vbH = mini ? bp.height : Math.round(bp.height * vbW / bp.width);
   const vbX = mini ? 0 : (bp.width - vbW) / 2;
   out.push('<svg xmlns="http://www.w3.org/2000/svg" class="blueprint' + (mini ? ' mini' : '') +
@@ -61,7 +119,8 @@ function renderBlueprint(bp, opts) {
   for (const g of bp.groups) {
     out.push('<g class="group ' + bpEsc(g.style) + '" data-group="' + bpEsc(g.id) + '">' +
       '<rect x="' + g.x + '" y="' + g.y + '" width="' + g.w + '" height="' + g.h + '" rx="12"/>' +
-      (mini ? '' : '<text class="group-label" x="' + (g.x + 8) + '" y="' + (g.y + 18) + '">' + bpEsc(g.label) + '</text>') +
+      (mini ? '' : '<text class="group-label" x="' + (g.labelX != null ? g.labelX : g.x + 8) + '" y="' +
+        (g.labelBottom ? g.y + g.h - 8 : g.y + 18) + '">' + bpEsc(g.label) + '</text>') +
       '</g>');
   }
 
@@ -70,10 +129,7 @@ function renderBlueprint(bp, opts) {
     const a = nodes.get(e.from);
     const b = nodes.get(e.to);
     if (!a || !b) continue;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const t = (BP_HEX_R + 2) / len;
+    const [x1, y1, x2, y2] = bpEdgeEnds(a, b);
     const isFocus = focus.has(e.from) || focus.has(e.to);
     const isLocked = !isOpen(a) || !isOpen(b);
     const cls = ['edge', e.kind];
@@ -81,8 +137,8 @@ function renderBlueprint(bp, opts) {
     if (isFocus) cls.push('focus');
     const marker = isFocus ? 'focus' : isLocked ? 'locked' : e.kind;
     out.push('<line class="' + cls.join(' ') + '" data-edge="' + bpEsc(e.from + '-' + e.to) + '"' +
-      ' x1="' + (a.x + dx * t).toFixed(1) + '" y1="' + (a.y + dy * t).toFixed(1) + '"' +
-      ' x2="' + (b.x - dx * t).toFixed(1) + '" y2="' + (b.y - dy * t).toFixed(1) + '"' +
+      ' x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '"' +
+      ' x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"' +
       ' marker-end="url(#bp-arrow-' + marker + ')"/>');
   }
 
@@ -104,6 +160,34 @@ function renderBlueprint(bp, opts) {
     }
   }
 
+  // mirrorOf 群組：把來源群組的節點與內部連線平移，畫成不可點的 ghost 複本
+  for (const g of bp.groups) {
+    const src = g.mirrorOf && bp.groups.find((x) => x.id === g.mirrorOf);
+    if (!src) continue;
+    const dx = g.x - src.x;
+    const dy = g.y - src.y;
+    const shift = (n) => Object.assign({}, n, { x: n.x + dx, y: n.y + dy });
+    const inSrc = (n) => !!n && n.group === src.id;
+    for (const e of bp.edges) {
+      const a = nodes.get(e.from);
+      const b = nodes.get(e.to);
+      if (!inSrc(a) || !inSrc(b)) continue;
+      const [x1, y1, x2, y2] = bpEdgeEnds(shift(a), shift(b));
+      const locked = !isOpen(a) || !isOpen(b);
+      out.push('<line class="edge ' + bpEsc(e.kind) + ' ghost' + (locked ? ' locked' : '') + '"' +
+        ' x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"' +
+        ' marker-end="url(#bp-arrow-' + (locked ? 'locked' : bpEsc(e.kind)) + ')"/>');
+    }
+    for (const n of bp.nodes) {
+      if (!inSrc(n)) continue;
+      const m = shift(n);
+      out.push('<g class="ghost-node' + (isOpen(n) ? '' : ' locked') + '" data-color="' + bpEsc(n.color) + '" style="pointer-events:none">' +
+        '<polygon points="' + bpHexPoints(m.x, m.y, BP_HEX_R) + '"/>' +
+        (mini ? '' : bpAbbr(m.x, m.y, n.abbr) + bpLabel(m)) +
+        '</g>');
+    }
+  }
+
   // 節點：六角形 + 縮寫 + 名稱
   for (const n of bp.nodes) {
     const open = isOpen(n);
@@ -116,10 +200,12 @@ function renderBlueprint(bp, opts) {
       (n.id === 'pod' && pikmin ? bpPikminImage(n.x, n.y, pikmin) : '') +
       (mini ? '' :
         '<circle class="hit" cx="' + n.x + '" cy="' + n.y + '" r="' + BP_HIT_R + '" fill="transparent"/>' +
-        '<text class="abbr" x="' + n.x + '" y="' + (n.y + 5) + '">' + bpEsc(n.abbr) + '</text>' +
+        bpAbbr(n.x, n.y, n.abbr) +
         bpLabel(n)) +
       '</g>');
   }
+
+  if (!mini && bp.legend) out.push(bpLegend(bp.legend));
 
   out.push('</svg>');
   return out.join('');
@@ -202,4 +288,4 @@ function attachPanZoom(svgEl) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { renderBlueprint, attachPanZoom };
+if (typeof module !== 'undefined') module.exports = { renderBlueprint, attachPanZoom, bpEdgeEnds };

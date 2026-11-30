@@ -55,6 +55,7 @@ body {
 svg.blueprint { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
 svg.blueprint text { font-family: inherit; text-anchor: middle; fill: var(--text); pointer-events: none; }
 svg.blueprint .abbr { font-size: 15px; font-weight: 700; fill: #fff; }
+svg.blueprint .abbr.long { font-size: 12px; }
 svg.blueprint .label { font-size: 11px; fill: var(--text-dim); }
 svg.blueprint .group-label { font-size: 13px; text-anchor: start; fill: var(--text-dim); }
 /* 群組框：cluster 虛線、namespace 淺色、Node 實線 */
@@ -72,11 +73,14 @@ svg.blueprint [data-color="yellow"] .abbr { fill: #2a2a2a; }
 svg.blueprint .node { cursor: pointer; }
 /* 未解鎖：灰色剪影，不可點 */
 svg.blueprint .node.locked polygon,
+svg.blueprint .ghost-node.locked polygon,
 svg.blueprint .ghost-pod.locked polygon { fill: var(--bp-locked); stroke: #46524a; }
 svg.blueprint .node.locked .abbr,
+svg.blueprint .ghost-node.locked .abbr,
 svg.blueprint .ghost-pod.locked .abbr { fill: #8e9a90; }
 svg.blueprint .locked image { opacity: 0.25; filter: grayscale(1); }
-svg.blueprint .ghost-pod { opacity: 0.6; }
+svg.blueprint .ghost-pod,
+svg.blueprint .ghost-node { opacity: 0.6; }
 /* 連線：own 實線、ref 虛線 */
 svg.blueprint .edge { stroke: var(--bp-line); stroke-width: 2; fill: none; }
 svg.blueprint .edge.ref { stroke-dasharray: 6 5; }
@@ -347,6 +351,16 @@ svg.blueprint .node.picked polygon { stroke: #fff; stroke-width: 6; }
 .intro-table tbody th { white-space: nowrap; font-weight: bold; }
 .intro-icon { display: inline-block; width: 52px; text-align: center; vertical-align: middle; margin-right: 4px; }
 
+/* 藍圖圖例 */
+svg.blueprint .legend-title { font-size: 13px; font-weight: 700; text-anchor: start; fill: var(--text); }
+svg.blueprint .legend-text { font-size: 12px; text-anchor: start; fill: var(--text-dim); }
+svg.blueprint .legend polygon { stroke-width: 1.5; }
+
+/* 藍圖分頁 */
+.bp-tabs { display: flex; gap: 8px; margin: 8px 0; }
+.bp-tabs .bp-tab { flex: 1; padding: 8px 0; border-radius: 10px; border: 1px solid var(--bp-line); background: transparent; color: var(--text-dim); font: inherit; cursor: pointer; }
+.bp-tabs .bp-tab.on { background: var(--pikmin-blue); border-color: var(--pikmin-blue); color: #fff; font-weight: 700; }
+
 </style>
 </head>
 <body>
@@ -386,7 +400,7 @@ const LEVELS = [
     title: '什麼是 Kubernetes',
     color: 'red',
     partName: '雷達',
-    blueprintFocus: ['pod'],
+    blueprintFocus: ['c-pod', 'apiserver'],
     story: [
       '歐利馬的太空船撞上一顆陌生星球，零件散落一地。',
       '他聽說這裡有一群會聽指揮的小生物：皮克敏。要找回雷達，得先懂指揮牠們的規則：Kubernetes。',
@@ -438,7 +452,7 @@ const LEVELS = [
     title: '叢集元件',
     color: 'red',
     partName: '控制面板',
-    blueprintFocus: ['pod'],
+    blueprintFocus: ['apiserver', 'scheduler', 'ctrl-mgr', 'etcd', 'kubelet'],
     story: [
       '太空船的控制面板亮了起來，上面畫著整座叢集的分工圖。',
       '指揮中心叫 Control Plane，前線工地叫 Node。歐利馬得先搞懂誰負責什麼。',
@@ -493,7 +507,7 @@ const LEVELS = [
     title: 'kubectl 與 context',
     color: 'red',
     partName: '通訊天線',
-    blueprintFocus: ['pod'],
+    blueprintFocus: ['user', 'apiserver'],
     story: [
       '歐利馬撿到一支遙控器，一按下去皮克敏就有回應。這支遙控器就是 kubectl。',
       '通訊天線就在前方。遙控器能切換頻道，對不同叢集下指令，按錯頻道可就糟了！',
@@ -549,7 +563,7 @@ const LEVELS = [
     title: '本機叢集',
     color: 'red',
     partName: '起落架',
-    blueprintFocus: ['pod'],
+    blueprintFocus: ['apiserver', 'kubelet', 'runtime'],
     story: [
       '想練習指揮皮克敏，又不想碰正式環境？歐利馬決定先在自己的電腦上蓋一座迷你叢集。',
       '三位工匠推薦 kind、minikube、k3d。挑一個順手的，練熟了再去扛起落架！',
@@ -2197,7 +2211,7 @@ if (typeof module !== 'undefined') module.exports = { LEVELS };
 
 /* data/blueprint.js */
 // 太空船藍圖（spec §6）：Kubernetes 拓撲圖的節點、群組框與連線。
-// Group = { id, label, x, y, w, h, style:'dashed'|'soft'|'solid', parent?: string }
+// Group = { id, label, x, y, w, h, style:'dashed'|'soft'|'solid', parent?: string, labelX?: number, labelBottom?: boolean }
 // Node  = { id, abbr, label, x, y /* 中心點 */, group?: string, outside?: 'left'|'right',
 //           color:'red'|'yellow'|'blue'|'grey', unlockLevel: string /* levelId */,
 //           blurb: string, yaml: string /* ≤ 15 行 */, cmd: string }
@@ -2208,14 +2222,23 @@ const BLUEPRINT = {
   width: 720,
   height: 1100,
   groups: [
-    { id: 'cluster', label: 'cluster', x: 120, y: 20, w: 480, h: 1060, style: 'dashed' },
-    { id: 'ns-web', label: 'Namespace: web', x: 140, y: 140, w: 440, h: 840, style: 'soft', parent: 'cluster' },
-    { id: 'node-1', label: 'Node 1', x: 160, y: 350, w: 300, h: 150, style: 'solid', parent: 'ns-web' },
-    { id: 'node-2', label: 'Node 2', x: 160, y: 520, w: 300, h: 150, style: 'solid', parent: 'ns-web' },
-    { id: 'node-3', label: 'Node 3', x: 160, y: 690, w: 300, h: 150, style: 'solid', parent: 'ns-web' },
+    { id: 'cluster', label: 'cluster', x: 120, y: 20, w: 490, h: 940, style: 'dashed' },
+    // Namespace 是邏輯分組，不包含 Node；名稱往右放，避開 gw→route 連線
+    { id: 'ns-web', label: 'Namespace: web', x: 140, y: 140, w: 450, h: 640, style: 'soft', parent: 'cluster', labelX: 330 },
+    // Node 是機器，與 Namespace 並列在 cluster 下；名稱放框底，避開進入 pod 的連線
+    { id: 'node-1', label: 'Node 1', x: 140, y: 800, w: 135, h: 140, style: 'solid', parent: 'cluster', labelBottom: true },
+    { id: 'node-2', label: 'Node 2', x: 285, y: 800, w: 135, h: 140, style: 'solid', parent: 'cluster', labelBottom: true },
+    { id: 'node-3', label: 'Node 3', x: 430, y: 800, w: 135, h: 140, style: 'solid', parent: 'cluster', labelBottom: true },
   ],
-  // 只有一個 pod 節點（在 node-1）；node-2、node-3 由 renderBlueprint 畫無 id 的 ghost pod。
-  podSlots: ['node-2', 'node-3'],
+  // 只有一個 pod 節點（在中間的 node-2）；node-1、node-3 由 renderBlueprint 畫無 id 的 ghost pod。
+  podSlots: ['node-1', 'node-3'],
+  // 圖例（只在完整版畫）：放在 cluster 框下方
+  legend: {
+    x: 130, y: 985, colWidth: 250,
+    colors: [['red', '紅：工作負載（跑程式）'], ['blue', '藍：網路（流量進出）'], ['yellow', '黃：設定與儲存'], ['grey', '灰：管理、權限、叢集外']],
+    lines: [['own', '實線：建立／控制'], ['ref', '虛線：流量或引用']],
+    boxes: [['dashed', 'cluster：整個叢集'], ['soft', 'Namespace：邏輯分組，不是機器'], ['solid', 'Node：機器，Pod 在這裡執行']],
+  },
   nodes: [
     {
       id: 'internet', abbr: 'net', label: 'Internet', x: 60, y: 80, outside: 'left', color: 'grey',
@@ -2239,7 +2262,7 @@ const BLUEPRINT = {
       cmd: 'kubectl get gateway -A',
     },
     {
-      id: 'metrics', abbr: 'mtr', label: 'metrics-server', x: 530, y: 80, group: 'cluster', color: 'grey',
+      id: 'metrics', abbr: 'mtr', label: 'metrics-server', x: 320, y: 80, group: 'cluster', color: 'grey',
       unlockLevel: 'metrics',
       blurb: '收集每個 Pod 的 CPU 與記憶體用量，HPA 和 kubectl top 靠它。',
       yaml: '# 通常用官方 manifest 安裝\n# kubectl apply -f components.yaml',
@@ -2253,7 +2276,7 @@ const BLUEPRINT = {
       cmd: 'kubectl get httproute -n web',
     },
     {
-      id: 'svc', abbr: 'svc', label: 'Service', x: 200, y: 200, group: 'ns-web', color: 'blue',
+      id: 'svc', abbr: 'svc', label: 'Service', x: 185, y: 720, group: 'ns-web', color: 'blue',
       unlockLevel: 'service',
       blurb: '固定的門牌：用 selector 找到 Pod，Pod 換了也找得到。',
       yaml: 'apiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  selector:\n    app: web\n  ports:\n  - port: 80\n    targetPort: 8080',
@@ -2267,105 +2290,105 @@ const BLUEPRINT = {
       cmd: 'kubectl get hpa -n web',
     },
     {
-      id: 'ns', abbr: 'ns', label: 'Namespace', x: 530, y: 200, group: 'ns-web', color: 'grey',
+      id: 'ns', abbr: 'ns', label: 'Namespace', x: 190, y: 200, group: 'ns-web', color: 'grey',
       unlockLevel: 'namespace',
       blurb: '把叢集切成多個房間，名稱與權限在房間內各自獨立。',
       yaml: 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: web',
       cmd: 'kubectl get ns',
     },
     {
-      id: 'deploy', abbr: 'deploy', label: 'Deployment', x: 330, y: 290, group: 'ns-web', color: 'red',
+      id: 'deploy', abbr: 'deploy', label: 'Deployment', x: 430, y: 300, group: 'ns-web', color: 'red',
       unlockLevel: 'deployment',
       blurb: '宣告「要幾個一樣的 Pod」，並負責滾動更新。',
       yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n      containers: [{ name: web, image: nginx }]',
       cmd: 'kubectl rollout status deploy/web -n web',
     },
     {
-      id: 'rs', abbr: 'rs', label: 'ReplicaSet', x: 430, y: 290, group: 'ns-web', color: 'red',
+      id: 'rs', abbr: 'rs', label: 'ReplicaSet', x: 350, y: 520, group: 'ns-web', color: 'red',
       unlockLevel: 'deployment',
       blurb: '確保 Pod 數量等於 replicas，少了就補。由 Deployment 建立。',
       yaml: '# 通常不手寫，由 Deployment 自動建立\napiVersion: apps/v1\nkind: ReplicaSet\nmetadata:\n  name: web-7d9c\nspec:\n  replicas: 3',
       cmd: 'kubectl get rs -n web',
     },
     {
-      id: 'sts', abbr: 'sts', label: 'StatefulSet', x: 530, y: 290, group: 'ns-web', color: 'red',
+      id: 'sts', abbr: 'sts', label: 'StatefulSet', x: 515, y: 720, group: 'ns-web', color: 'red',
       unlockLevel: 'statefulset',
       blurb: '給有狀態的 Pod 固定名字與各自的儲存空間，例如資料庫。',
       yaml: 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: db\nspec:\n  serviceName: db\n  replicas: 1\n  selector:\n    matchLabels:\n      app: db\n  template:\n    metadata:\n      labels:\n        app: db',
       cmd: 'kubectl get sts -n web',
     },
     {
-      id: 'pod', abbr: 'pod', label: 'Pod', x: 330, y: 425, group: 'node-1', color: 'red',
+      id: 'pod', abbr: 'pod', label: 'Pod', x: 350, y: 870, group: 'node-2', color: 'red',
       unlockLevel: 'pod-basics',
       blurb: '最小的執行單位：一個或多個容器一起住在同一個 Pod。',
       yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n  labels:\n    app: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27',
       cmd: 'kubectl get pod -n web -o wide',
     },
     {
-      id: 'cm', abbr: 'cm', label: 'ConfigMap', x: 530, y: 410, group: 'ns-web', color: 'yellow',
+      id: 'cm', abbr: 'cm', label: 'ConfigMap', x: 255, y: 660, group: 'ns-web', color: 'yellow',
       unlockLevel: 'configmap',
       blurb: '一般設定值，用環境變數或檔案的方式給 Pod 讀。',
       yaml: 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web-config\ndata:\n  LOG_LEVEL: info',
       cmd: 'kubectl get cm web-config -n web -o yaml',
     },
     {
-      id: 'secret', abbr: 'secret', label: 'Secret', x: 530, y: 500, group: 'ns-web', color: 'yellow',
+      id: 'secret', abbr: 'secret', label: 'Secret', x: 425, y: 660, group: 'ns-web', color: 'yellow',
       unlockLevel: 'secret',
       blurb: '密碼、token 等敏感設定，用法和 ConfigMap 相同。',
       yaml: 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: web-secret\ntype: Opaque\nstringData:\n  DB_PASSWORD: change-me',
       cmd: 'kubectl get secret web-secret -n web',
     },
     {
-      id: 'pvc', abbr: 'pvc', label: 'PVC', x: 530, y: 600, group: 'ns-web', color: 'yellow',
+      id: 'pvc', abbr: 'pvc', label: 'PVC', x: 530, y: 200, group: 'ns-web', color: 'yellow',
       unlockLevel: 'storage',
       blurb: 'Pod 申請儲存空間的單子：要多大、什麼類型。',
       yaml: 'apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: data\nspec:\n  accessModes: [ReadWriteOnce]\n  storageClassName: standard\n  resources:\n    requests:\n      storage: 1Gi',
       cmd: 'kubectl get pvc -n web',
     },
     {
-      id: 'lr', abbr: 'lr', label: 'LimitRange', x: 530, y: 700, group: 'ns-web', color: 'grey',
+      id: 'lr', abbr: 'lr', label: 'LimitRange', x: 340, y: 380, group: 'ns-web', color: 'grey',
       unlockLevel: 'limitrange',
       blurb: '幫沒寫 requests/limits 的容器補預設值，也能限制單一容器的上下限。',
       yaml: 'apiVersion: v1\nkind: LimitRange\nmetadata:\n  name: defaults\nspec:\n  limits:\n  - type: Container\n    defaultRequest:\n      cpu: 100m\n      memory: 128Mi\n    default:\n      cpu: 500m\n      memory: 256Mi',
       cmd: 'kubectl describe limitrange -n web',
     },
     {
-      id: 'quota', abbr: 'quota', label: 'ResourceQuota', x: 530, y: 800, group: 'ns-web', color: 'grey',
+      id: 'quota', abbr: 'quota', label: 'ResourceQuota', x: 190, y: 320, group: 'ns-web', color: 'grey',
       unlockLevel: 'limitrange',
       blurb: '整個 Namespace 的資源總額度：requests、limits 與物件數量的上限。',
       yaml: 'apiVersion: v1\nkind: ResourceQuota\nmetadata:\n  name: web-quota\nspec:\n  hard:\n    requests.cpu: "4"\n    requests.memory: 8Gi\n    limits.cpu: "8"\n    limits.memory: 16Gi\n    pods: "20"',
       cmd: 'kubectl describe resourcequota -n web',
     },
     {
-      id: 'role', abbr: 'role', label: 'Role', x: 270, y: 920, group: 'ns-web', color: 'grey',
+      id: 'role', abbr: 'role', label: 'Role', x: 530, y: 300, group: 'ns-web', color: 'grey',
       unlockLevel: 'rbac',
       blurb: '一張權限清單：可以對哪些資源做哪些動作。',
       yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  name: pod-reader\nrules:\n- apiGroups: [""]\n  resources: [pods]\n  verbs: [get, list]',
       cmd: 'kubectl get role -n web',
     },
     {
-      id: 'rb', abbr: 'rb', label: 'RoleBinding', x: 370, y: 920, group: 'ns-web', color: 'grey',
+      id: 'rb', abbr: 'rb', label: 'RoleBinding', x: 530, y: 400, group: 'ns-web', color: 'grey',
       unlockLevel: 'rbac',
       blurb: '把 Role 綁給某個身分（例如 ServiceAccount）。',
       yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: web-read\nsubjects:\n- kind: ServiceAccount\n  name: web\nroleRef:\n  kind: Role\n  name: pod-reader\n  apiGroup: rbac.authorization.k8s.io',
       cmd: 'kubectl auth can-i list pods --as=system:serviceaccount:web:web -n web',
     },
     {
-      id: 'sa', abbr: 'sa', label: 'ServiceAccount', x: 470, y: 920, group: 'ns-web', color: 'grey',
+      id: 'sa', abbr: 'sa', label: 'ServiceAccount', x: 540, y: 560, group: 'ns-web', color: 'grey',
       unlockLevel: 'rbac',
       blurb: 'Pod 的身分證，Pod 用它呼叫 Kubernetes API。',
       yaml: 'apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: web',
       cmd: 'kubectl get sa -n web',
     },
     {
-      id: 'pv', abbr: 'pv', label: 'PV', x: 530, y: 1025, group: 'cluster', color: 'yellow',
+      id: 'pv', abbr: 'pv', label: 'PV', x: 530, y: 80, group: 'cluster', color: 'yellow',
       unlockLevel: 'storage',
       blurb: '實際的一塊儲存空間，和 PVC 一對一綁定。',
       yaml: 'apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: pv-data\nspec:\n  capacity:\n    storage: 1Gi\n  accessModes: [ReadWriteOnce]\n  storageClassName: standard',
       cmd: 'kubectl get pv',
     },
     {
-      id: 'sc', abbr: 'sc', label: 'StorageClass', x: 660, y: 1025, outside: 'right', color: 'yellow',
+      id: 'sc', abbr: 'sc', label: 'StorageClass', x: 660, y: 80, outside: 'right', color: 'yellow',
       unlockLevel: 'storage',
       blurb: '儲存空間的型錄：PVC 指定它，系統自動建出 PV。',
       yaml: 'apiVersion: storage.k8s.io/v1\nkind: StorageClass\nmetadata:\n  name: standard\nprovisioner: example.com/disk\nreclaimPolicy: Delete',
@@ -2393,6 +2416,107 @@ const BLUEPRINT = {
 };
 
 if (typeof module !== 'undefined') module.exports = { BLUEPRINT };
+
+/* data/components.js */
+// 叢集元件藍圖：Control Plane 指揮中心＋Worker Node 作戰基地。格式同 BLUEPRINT（見 blueprint.js 開頭說明）。
+// worker-2 以 mirrorOf 畫成 worker-1 的 ghost 複本（不可點）。節點 id 不可與 BLUEPRINT 重複。
+// 座標系：viewBox 0 0 720 1000。
+const COMPONENTS = {
+  width: 720,
+  height: 1000,
+  initialWidth: 720, // 完整版一開啟就看整張（元件少，不必放大）
+  groups: [
+    { id: 'cp', label: 'Control Plane 指揮中心', x: 60, y: 130, w: 600, h: 270, style: 'solid' },
+    { id: 'worker-1', label: 'Worker Node 1 作戰基地', x: 60, y: 450, w: 290, h: 380, style: 'soft', labelBottom: true },
+    { id: 'worker-2', label: 'Worker Node 2 作戰基地', x: 370, y: 450, w: 290, h: 380, style: 'soft', mirrorOf: 'worker-1', labelBottom: true },
+  ],
+  podSlots: [],
+  legend: {
+    x: 70, y: 875, colWidth: 270,
+    colors: [['blue', '藍：指揮中心元件'], ['yellow', '黃：資料庫（etcd）'], ['grey', '灰：Node 上的元件、玩家'], ['red', '紅：Pod（真正跑程式）']],
+    lines: [['own', '實線：建立／控制'], ['ref', '虛線：呼叫或監看']],
+    boxes: [['solid', 'Control Plane：做決定、記狀態'], ['soft', 'Worker Node：機器，實際跑 Pod']],
+  },
+  nodes: [
+    {
+      id: 'user', abbr: 'you', label: '玩家（kubectl）', x: 330, y: 60, color: 'grey',
+      unlockLevel: 'kubectl-basics',
+      blurb: '你下的每個 kubectl 指令，都是送一個 HTTP 請求給 API Server。',
+      yaml: '# ~/.kube/config（節錄）\ncurrent-context: kind-dev\ncontexts:\n- name: kind-dev\n  context:\n    cluster: kind-dev\n    user: kind-dev',
+      cmd: 'kubectl get pods -v=6',
+    },
+    {
+      id: 'apiserver', abbr: 'api', label: 'API Server', x: 330, y: 200, group: 'cp', color: 'blue',
+      unlockLevel: 'components',
+      blurb: '命令接收中心：所有元件都只跟它說話，它負責驗證請求並把狀態寫進 etcd。',
+      yaml: '# /etc/kubernetes/manifests/kube-apiserver.yaml（節錄）\nspec:\n  containers:\n  - name: kube-apiserver\n    command:\n    - kube-apiserver\n    - --etcd-servers=https://127.0.0.1:2379\n    - --secure-port=6443',
+      cmd: 'kubectl get --raw /readyz?verbose',
+    },
+    {
+      id: 'etcd', abbr: 'etcd', label: 'etcd', x: 530, y: 200, group: 'cp', color: 'yellow',
+      unlockLevel: 'components',
+      blurb: '戰況資料庫：整個叢集的狀態都存在這裡，只有 API Server 會直接讀寫它。',
+      yaml: '# /etc/kubernetes/manifests/etcd.yaml（節錄）\nspec:\n  containers:\n  - name: etcd\n    command:\n    - etcd\n    - --data-dir=/var/lib/etcd\n    - --listen-client-urls=https://127.0.0.1:2379',
+      cmd: 'kubectl -n kube-system get pod -l component=etcd',
+    },
+    {
+      id: 'scheduler', abbr: 'sched', label: 'Scheduler', x: 170, y: 330, group: 'cp', color: 'blue',
+      unlockLevel: 'components',
+      blurb: '軍力調度官：看到還沒分配的 Pod，就挑一台合適的 Node 給它。',
+      yaml: '# 排程結果寫在 Pod 上\nspec:\n  nodeName: worker-1\n# 影響排程的設定\n  nodeSelector:\n    disktype: ssd',
+      cmd: 'kubectl get pod web -o wide',
+    },
+    {
+      id: 'ctrl-mgr', abbr: 'ctrl', label: 'Controller Manager', x: 530, y: 330, group: 'cp', color: 'blue',
+      unlockLevel: 'components',
+      blurb: '軍團管理官：不停比對「想要的狀態」和「實際狀態」，少了就補、多了就刪。',
+      yaml: '# Deployment 說要 3 個\nspec:\n  replicas: 3\n# 實際只剩 2 個時，controller 會再建一個\nstatus:\n  readyReplicas: 2',
+      cmd: 'kubectl -n kube-system get pod -l component=kube-controller-manager',
+    },
+    {
+      id: 'kubelet', abbr: 'kubelet', label: 'kubelet', x: 150, y: 530, group: 'worker-1', color: 'grey',
+      unlockLevel: 'components',
+      blurb: '基地管理員：每台 Node 上一個，向 API Server 領任務，叫 Container Runtime 把 Pod 跑起來。',
+      yaml: '# /var/lib/kubelet/config.yaml（節錄）\napiVersion: kubelet.config.k8s.io/v1beta1\nkind: KubeletConfiguration\nstaticPodPath: /etc/kubernetes/manifests',
+      cmd: 'systemctl status kubelet',
+    },
+    {
+      id: 'runtime', abbr: 'cri', label: 'Container Runtime', x: 150, y: 650, group: 'worker-1', color: 'grey',
+      unlockLevel: 'components',
+      blurb: '真正拉映像檔、啟動容器的程式，例如 containerd；kubelet 透過 CRI 跟它溝通。',
+      yaml: '# Node 回報的 runtime 版本\nstatus:\n  nodeInfo:\n    containerRuntimeVersion: containerd://2.0.0',
+      cmd: 'crictl ps',
+    },
+    {
+      id: 'c-pod', abbr: 'pod', label: 'Pod', x: 150, y: 770, group: 'worker-1', color: 'red',
+      unlockLevel: 'what-is-k8s',
+      blurb: 'Kubernetes 最小的部署單位，裡面裝一個或多個容器。',
+      yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27',
+      cmd: 'kubectl get pods -o wide',
+    },
+    {
+      id: 'kube-proxy', abbr: 'proxy', label: 'kube-proxy', x: 270, y: 650, group: 'worker-1', color: 'grey',
+      unlockLevel: 'components',
+      blurb: '監看 Service 的變化，在 Node 上設定轉送規則，讓流量找得到 Pod（有些網路外掛會取代它）。',
+      yaml: '# kube-system 裡的 DaemonSet，每台 Node 一個\nkind: DaemonSet\nmetadata:\n  name: kube-proxy\n  namespace: kube-system',
+      cmd: 'kubectl -n kube-system get ds kube-proxy',
+    },
+  ],
+  edges: [
+    { from: 'user', to: 'apiserver', kind: 'ref' },
+    { from: 'apiserver', to: 'etcd', kind: 'ref' },
+    { from: 'apiserver', to: 'scheduler', kind: 'ref' },
+    { from: 'scheduler', to: 'apiserver', kind: 'ref' },
+    { from: 'apiserver', to: 'ctrl-mgr', kind: 'ref' },
+    { from: 'ctrl-mgr', to: 'apiserver', kind: 'ref' },
+    { from: 'apiserver', to: 'kubelet', kind: 'ref' },
+    { from: 'kubelet', to: 'runtime', kind: 'own' },
+    { from: 'runtime', to: 'c-pod', kind: 'own' },
+    { from: 'kube-proxy', to: 'apiserver', kind: 'ref' },
+  ],
+};
+
+if (typeof module !== 'undefined') module.exports = { COMPONENTS };
 
 /* engine/validate.js */
 // 關卡驗證器：validateLevel(level) -> string[]（空陣列代表合法）
@@ -2721,8 +2845,66 @@ function bpPikminImage(cx, cy, href) {
 
 // 節點名稱：畫在六角形下方。名稱與縮寫相同時不畫（避免重複，也避免被連線穿過）。
 function bpLabel(n) {
-  if (String(n.label).toLowerCase() === String(n.abbr).toLowerCase()) return '';
+  if (!bpHasLabel(n)) return '';
   return '<text class="label" x="' + n.x + '" y="' + (n.y + BP_HEX_R + 14) + '">' + bpEsc(n.label) + '</text>';
+}
+
+// 六角形內的縮寫；超過 6 個字改用小字級（class long），避免超出六角形。
+function bpAbbr(x, y, abbr) {
+  const cls = String(abbr).length > 6 ? 'abbr long' : 'abbr';
+  return '<text class="' + cls + '" x="' + x + '" y="' + (y + 5) + '">' + bpEsc(abbr) + '</text>';
+}
+
+// 名稱是否會畫出來（與 bpLabel 同條件）；名稱框半寬為估計值（11px 字，約 6.6px／字）。
+function bpHasLabel(n) {
+  return String(n.label).toLowerCase() !== String(n.abbr).toLowerCase();
+}
+const BP_LABEL_BOTTOM = BP_HEX_R + 22; // 名稱文字下緣（相對中心點）
+
+// bpEdgeEnds(a, b) -> [x1, y1, x2, y2]：連線兩端縮到六角形邊緣；
+// 線往下穿過自己的名稱時，起點（或終點）退到名稱下方，避免線壓字。
+function bpEdgeEnds(a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const crossesLabel = (n, dirY, dirX) => {
+    if (!bpHasLabel(n) || dirY <= 0) return false;
+    const atY = BP_HEX_R + 10; // 名稱文字中線
+    const half = String(n.label).length * 3.3 + 12;
+    return Math.abs(dirX * atY / dirY) < half;
+  };
+  let s = BP_HEX_R + 2;
+  let t = BP_HEX_R + 2;
+  if (crossesLabel(a, dy, dx)) s = Math.max(s, BP_LABEL_BOTTOM * len / dy);
+  if (crossesLabel(b, -dy, -dx)) t = Math.max(t, BP_LABEL_BOTTOM * len / -dy);
+  return [a.x + dx * s / len, a.y + dy * s / len, b.x - dx * t / len, b.y - dy * t / len];
+}
+
+// 圖例：顏色、線型、框線各代表什麼（只在完整版畫）。
+function bpLegend(lg) {
+  const out = ['<g class="legend">'];
+  out.push('<text class="legend-title" x="' + lg.x + '" y="' + lg.y + '">圖例</text>');
+  const rowH = 20;
+  lg.colors.forEach(([color, text], i) => {
+    const cx = lg.x + 8;
+    const cy = lg.y + 18 + i * rowH;
+    out.push('<g data-color="' + bpEsc(color) + '"><polygon points="' + bpHexPoints(cx, cy, 7) + '"/></g>' +
+      '<text class="legend-text" x="' + (cx + 14) + '" y="' + (cy + 4) + '">' + bpEsc(text) + '</text>');
+  });
+  const x2 = lg.x + lg.colWidth;
+  lg.lines.forEach(([kind, text], i) => {
+    const y = lg.y + 18 + i * rowH;
+    out.push('<line class="edge ' + bpEsc(kind) + '" x1="' + x2 + '" y1="' + y + '" x2="' + (x2 + 26) + '" y2="' + y + '"' +
+      ' marker-end="url(#bp-arrow-' + bpEsc(kind) + ')"/>' +
+      '<text class="legend-text" x="' + (x2 + 34) + '" y="' + (y + 4) + '">' + bpEsc(text) + '</text>');
+  });
+  lg.boxes.forEach(([style, text], i) => {
+    const y = lg.y + 18 + (lg.lines.length + i) * rowH;
+    out.push('<g class="group ' + bpEsc(style) + '"><rect x="' + x2 + '" y="' + (y - 7) + '" width="26" height="14" rx="3"/></g>' +
+      '<text class="legend-text" x="' + (x2 + 34) + '" y="' + (y + 4) + '">' + bpEsc(text) + '</text>');
+  });
+  out.push('</g>');
+  return out.join('');
 }
 
 // renderBlueprint(bp, { unlocked: Set<levelId>, focus?: string[], assets?: { pikmin?: string }, mini?: boolean }) -> SVG 字串
@@ -2737,7 +2919,7 @@ function renderBlueprint(bp, opts) {
   const out = [];
 
   // mini：整張圖。完整版：寬 360 的 2 倍縮放視窗，置於上方中央，其餘靠 attachPanZoom 平移。
-  const vbW = mini ? bp.width : Math.min(BP_INITIAL_W, bp.width);
+  const vbW = mini ? bp.width : Math.min(bp.initialWidth || BP_INITIAL_W, bp.width);
   const vbH = mini ? bp.height : Math.round(bp.height * vbW / bp.width);
   const vbX = mini ? 0 : (bp.width - vbW) / 2;
   out.push('<svg xmlns="http://www.w3.org/2000/svg" class="blueprint' + (mini ? ' mini' : '') +
@@ -2752,7 +2934,8 @@ function renderBlueprint(bp, opts) {
   for (const g of bp.groups) {
     out.push('<g class="group ' + bpEsc(g.style) + '" data-group="' + bpEsc(g.id) + '">' +
       '<rect x="' + g.x + '" y="' + g.y + '" width="' + g.w + '" height="' + g.h + '" rx="12"/>' +
-      (mini ? '' : '<text class="group-label" x="' + (g.x + 8) + '" y="' + (g.y + 18) + '">' + bpEsc(g.label) + '</text>') +
+      (mini ? '' : '<text class="group-label" x="' + (g.labelX != null ? g.labelX : g.x + 8) + '" y="' +
+        (g.labelBottom ? g.y + g.h - 8 : g.y + 18) + '">' + bpEsc(g.label) + '</text>') +
       '</g>');
   }
 
@@ -2761,10 +2944,7 @@ function renderBlueprint(bp, opts) {
     const a = nodes.get(e.from);
     const b = nodes.get(e.to);
     if (!a || !b) continue;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const t = (BP_HEX_R + 2) / len;
+    const [x1, y1, x2, y2] = bpEdgeEnds(a, b);
     const isFocus = focus.has(e.from) || focus.has(e.to);
     const isLocked = !isOpen(a) || !isOpen(b);
     const cls = ['edge', e.kind];
@@ -2772,8 +2952,8 @@ function renderBlueprint(bp, opts) {
     if (isFocus) cls.push('focus');
     const marker = isFocus ? 'focus' : isLocked ? 'locked' : e.kind;
     out.push('<line class="' + cls.join(' ') + '" data-edge="' + bpEsc(e.from + '-' + e.to) + '"' +
-      ' x1="' + (a.x + dx * t).toFixed(1) + '" y1="' + (a.y + dy * t).toFixed(1) + '"' +
-      ' x2="' + (b.x - dx * t).toFixed(1) + '" y2="' + (b.y - dy * t).toFixed(1) + '"' +
+      ' x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '"' +
+      ' x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"' +
       ' marker-end="url(#bp-arrow-' + marker + ')"/>');
   }
 
@@ -2795,6 +2975,34 @@ function renderBlueprint(bp, opts) {
     }
   }
 
+  // mirrorOf 群組：把來源群組的節點與內部連線平移，畫成不可點的 ghost 複本
+  for (const g of bp.groups) {
+    const src = g.mirrorOf && bp.groups.find((x) => x.id === g.mirrorOf);
+    if (!src) continue;
+    const dx = g.x - src.x;
+    const dy = g.y - src.y;
+    const shift = (n) => Object.assign({}, n, { x: n.x + dx, y: n.y + dy });
+    const inSrc = (n) => !!n && n.group === src.id;
+    for (const e of bp.edges) {
+      const a = nodes.get(e.from);
+      const b = nodes.get(e.to);
+      if (!inSrc(a) || !inSrc(b)) continue;
+      const [x1, y1, x2, y2] = bpEdgeEnds(shift(a), shift(b));
+      const locked = !isOpen(a) || !isOpen(b);
+      out.push('<line class="edge ' + bpEsc(e.kind) + ' ghost' + (locked ? ' locked' : '') + '"' +
+        ' x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"' +
+        ' marker-end="url(#bp-arrow-' + (locked ? 'locked' : bpEsc(e.kind)) + ')"/>');
+    }
+    for (const n of bp.nodes) {
+      if (!inSrc(n)) continue;
+      const m = shift(n);
+      out.push('<g class="ghost-node' + (isOpen(n) ? '' : ' locked') + '" data-color="' + bpEsc(n.color) + '" style="pointer-events:none">' +
+        '<polygon points="' + bpHexPoints(m.x, m.y, BP_HEX_R) + '"/>' +
+        (mini ? '' : bpAbbr(m.x, m.y, n.abbr) + bpLabel(m)) +
+        '</g>');
+    }
+  }
+
   // 節點：六角形 + 縮寫 + 名稱
   for (const n of bp.nodes) {
     const open = isOpen(n);
@@ -2807,10 +3015,12 @@ function renderBlueprint(bp, opts) {
       (n.id === 'pod' && pikmin ? bpPikminImage(n.x, n.y, pikmin) : '') +
       (mini ? '' :
         '<circle class="hit" cx="' + n.x + '" cy="' + n.y + '" r="' + BP_HIT_R + '" fill="transparent"/>' +
-        '<text class="abbr" x="' + n.x + '" y="' + (n.y + 5) + '">' + bpEsc(n.abbr) + '</text>' +
+        bpAbbr(n.x, n.y, n.abbr) +
         bpLabel(n)) +
       '</g>');
   }
+
+  if (!mini && bp.legend) out.push(bpLegend(bp.legend));
 
   out.push('</svg>');
   return out.join('');
@@ -2893,7 +3103,7 @@ function attachPanZoom(svgEl) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { renderBlueprint, attachPanZoom };
+if (typeof module !== 'undefined') module.exports = { renderBlueprint, attachPanZoom, bpEdgeEnds };
 
 /* engine/sprites.js */
 // sprite 動畫播放器：frameAt / spriteStyle / mountSprite
@@ -2958,8 +3168,10 @@ if (typeof module !== 'undefined') module.exports = { frameAt, spriteStyle, moun
 /* engine/flow.js */
 // 遊戲流程 reducer：純函式，不修改輸入。不可 require 任何東西（瀏覽器環境沒有 require）。
 
+const BP_VIEWS = ['components', 'objects']; // 藍圖分頁
+
 function initialState(levels, save) {
-  return { screen: 'home', levelId: null, phase: 'story', cardIndex: 0, taskIndex: 0, wrong: 0, taskState: {}, returnScreen: null };
+  return { screen: 'home', levelId: null, phase: 'story', cardIndex: 0, taskIndex: 0, wrong: 0, taskState: {}, returnScreen: null, bpView: null };
 }
 
 function freshTaskState(task) {
@@ -3103,7 +3315,11 @@ function reduce(state, action, ctx) {
     }
     case 'OPEN_BLUEPRINT':
       if (state.screen === 'intro') return state;
-      return { ...state, returnScreen: state.screen, screen: 'blueprint' };
+      return { ...state, returnScreen: state.screen, screen: 'blueprint', bpView: BP_VIEWS.includes(action.view) ? action.view : state.bpView };
+    case 'SET_BP_VIEW':
+      // 藍圖分頁：只改 bpView（null 表示由畫面決定預設分頁）
+      if (!BP_VIEWS.includes(action.view)) return state;
+      return { ...state, bpView: action.view };
     case 'CLOSE_BLUEPRINT':
       return { ...state, screen: state.returnScreen || 'home', returnScreen: null };
     case 'OPEN_INTRO':
@@ -3122,7 +3338,7 @@ function reduce(state, action, ctx) {
 if (typeof module !== 'undefined') module.exports = { initialState, reduce };
 
 /* engine/game.js */
-// DOM 接線：讀 LEVELS / BLUEPRINT / window.ASSETS，dispatch 後全量重繪 #app。
+// DOM 接線：讀 LEVELS / BLUEPRINT / COMPONENTS / window.ASSETS，dispatch 後全量重繪 #app。
 // 只在瀏覽器執行；其他引擎檔以全域函式提供（瀏覽器環境沒有 require）。
 (function () {
   if (typeof document === 'undefined') return;
@@ -3133,7 +3349,12 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
   const TOTAL_PARTS = 30;
   const CHECK = { applyChip, checkFill, checkOrder, checkDiagnose, checkConnect, checkMatch, checkSlider };
   const SORTED = LEVELS.slice().sort((a, b) => a.order - b.order);
-  const NODE_BY_ID = new Map(BLUEPRINT.nodes.map((n) => [n.id, n]));
+  // 藍圖兩個分頁：叢集元件（COMPONENTS）與資源物件（BLUEPRINT）；節點 id 不重複，抽屜共用一張表
+  const BP_DATA = { components: COMPONENTS, objects: BLUEPRINT };
+  const NODE_BY_ID = new Map(BLUEPRINT.nodes.concat(COMPONENTS.nodes).map((n) => [n.id, n]));
+  const COMP_IDS = new Set(COMPONENTS.nodes.map((n) => n.id));
+  // 焦點全部是元件 → 元件頁；否則資源物件頁
+  const viewOf = (ids) => (ids.length && ids.every((id) => COMP_IDS.has(id)) ? 'components' : 'objects');
   const STAR_FLOWER = ['flower_leaf', 'flower_bud', 'flower_bloom'];
   const AREA_NAMES = { 1: '衝擊地點', 2: '希望之森', 3: '森之臍', 4: '遙遠的泉水', 5: '最終試煉' };
   const NEXT_LEARN = [
@@ -3335,9 +3556,9 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
     const line = (e, cls, marker) => {
       const a = NODE_BY_ID.get(e.from), b = NODE_BY_ID.get(e.to);
       if (!a || !b) return '';
-      const dx = b.x - a.x, dy = b.y - a.y, t = (BP_HEX_R + 2) / (Math.hypot(dx, dy) || 1);
-      return '<line class="' + cls + '" x1="' + (a.x + dx * t).toFixed(1) + '" y1="' + (a.y + dy * t).toFixed(1) +
-        '" x2="' + (b.x - dx * t).toFixed(1) + '" y2="' + (b.y - dy * t).toFixed(1) + '"' + (marker ? ' marker-end="url(#user-arrow-' + marker + ')"' : '') + '/>';
+      const [x1, y1, x2, y2] = bpEdgeEnds(a, b);
+      return '<line class="' + cls + '" x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) +
+        '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"' + (marker ? ' marker-end="url(#user-arrow-' + marker + ')"' : '') + '/>';
     };
     const marker = (id) => '<marker id="user-arrow-' + id + '" class="user-arrow-' + id + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker>';
     return '<defs>' + marker('ok') + marker('wrong') + '</defs><g class="user-edges" style="pointer-events:none">' +
@@ -3387,8 +3608,9 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
 
   function renderLevel() {
     const level = levelById(state.levelId);
-    const mini = '<button class="mini-bp" data-action="blueprint" aria-label="開啟藍圖">' +
-      renderBlueprint(BLUEPRINT, { unlocked: unlockedSet(), focus: level.blueprintFocus, mini: true, assets: bpAssets }) + '</button>';
+    const view = viewOf(level.blueprintFocus);
+    const mini = '<button class="mini-bp" data-action="blueprint" data-view="' + view + '" aria-label="開啟藍圖">' +
+      renderBlueprint(BP_DATA[view], { unlocked: unlockedSet(), focus: level.blueprintFocus, mini: true, assets: bpAssets }) + '</button>';
     const head = '<header class="level-head" data-area="' + esc(level.area) + '">' + mini + '<div><p class="dim">第 ' + level.order + ' 關</p><h2>' + esc(level.title) + '</h2>' +
       '<p class="dim">' + (state.phase === 'task' ? '任務 ' + (state.taskIndex + 1) + '/' + level.tasks.length : '') + '</p></div>' +
       btn('home', '離開', '', 'btn-ghost') + '</header>';
@@ -3502,9 +3724,16 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
       btn('intro-go', '出發', '', 'btn-wide btn-go') + '</section>';
   }
 
+  // 還沒過第 5 關（第一個 Pod）時先看叢集元件，之後先看資源物件
+  const bpDefaultView = () => (save.load().stars['pod-basics'] ? 'objects' : 'components');
+
   function renderBlueprintScreen() {
+    const view = state.bpView || bpDefaultView();
+    const tab = (v, text) => '<button class="bp-tab' + (v === view ? ' on' : '') + '" data-action="bp-view" data-view="' + v + '"' +
+      ' aria-pressed="' + (v === view) + '">' + text + '</button>';
     return '<section class="bp-screen"><header class="row">' + btn('bp-reset', '重置視角', '', 'btn-ghost') + '<h2>太空船藍圖</h2>' + btn('close', '關閉') + '</header>' +
-      '<div class="bp-full">' + renderBlueprint(BLUEPRINT, { unlocked: unlockedSet(), assets: bpAssets }) + '</div>' +
+      '<nav class="bp-tabs">' + tab('components', '叢集元件') + tab('objects', '資源物件') + '</nav>' +
+      '<div class="bp-full">' + renderBlueprint(BP_DATA[view], { unlocked: unlockedSet(), assets: bpAssets }) + '</div>' +
       '<p class="hint">單指拖曳平移、雙指縮放；點節點看說明，灰色代表尚未解鎖</p><aside class="drawer" hidden></aside></section>';
   }
 
@@ -3623,7 +3852,8 @@ if (typeof module !== 'undefined') module.exports = { initialState, reduce };
       case 'clear': return dispatch({ type: 'CLEAR_EDGES' });
       case 'submit': return dispatch({ type: 'SUBMIT' });
       case 'next-task': return dispatch({ type: 'NEXT_TASK' });
-      case 'blueprint': return state.screen === 'blueprint' ? undefined : dispatch({ type: 'OPEN_BLUEPRINT' });
+      case 'blueprint': return state.screen === 'blueprint' ? undefined : dispatch({ type: 'OPEN_BLUEPRINT', view: el.dataset.view });
+      case 'bp-view': return dispatch({ type: 'SET_BP_VIEW', view: el.dataset.view });
       case 'close': return dispatch({ type: 'CLOSE_BLUEPRINT' });
       case 'intro': return dispatch({ type: 'OPEN_INTRO' });
       case 'intro-go': markIntroSeen(); return dispatch({ type: 'CLOSE_INTRO' });

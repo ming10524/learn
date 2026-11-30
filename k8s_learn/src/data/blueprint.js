@@ -1,5 +1,5 @@
 // 太空船藍圖（spec §6）：Kubernetes 拓撲圖的節點、群組框與連線。
-// Group = { id, label, x, y, w, h, style:'dashed'|'soft'|'solid', parent?: string }
+// Group = { id, label, x, y, w, h, style:'dashed'|'soft'|'solid', parent?: string, labelX?: number, labelBottom?: boolean }
 // Node  = { id, abbr, label, x, y /* 中心點 */, group?: string, outside?: 'left'|'right',
 //           color:'red'|'yellow'|'blue'|'grey', unlockLevel: string /* levelId */,
 //           blurb: string, yaml: string /* ≤ 15 行 */, cmd: string }
@@ -10,14 +10,23 @@ const BLUEPRINT = {
   width: 720,
   height: 1100,
   groups: [
-    { id: 'cluster', label: 'cluster', x: 120, y: 20, w: 480, h: 1060, style: 'dashed' },
-    { id: 'ns-web', label: 'Namespace: web', x: 140, y: 140, w: 440, h: 840, style: 'soft', parent: 'cluster' },
-    { id: 'node-1', label: 'Node 1', x: 160, y: 350, w: 300, h: 150, style: 'solid', parent: 'ns-web' },
-    { id: 'node-2', label: 'Node 2', x: 160, y: 520, w: 300, h: 150, style: 'solid', parent: 'ns-web' },
-    { id: 'node-3', label: 'Node 3', x: 160, y: 690, w: 300, h: 150, style: 'solid', parent: 'ns-web' },
+    { id: 'cluster', label: 'cluster', x: 120, y: 20, w: 490, h: 940, style: 'dashed' },
+    // Namespace 是邏輯分組，不包含 Node；名稱往右放，避開 gw→route 連線
+    { id: 'ns-web', label: 'Namespace: web', x: 140, y: 140, w: 450, h: 640, style: 'soft', parent: 'cluster', labelX: 330 },
+    // Node 是機器，與 Namespace 並列在 cluster 下；名稱放框底，避開進入 pod 的連線
+    { id: 'node-1', label: 'Node 1', x: 140, y: 800, w: 135, h: 140, style: 'solid', parent: 'cluster', labelBottom: true },
+    { id: 'node-2', label: 'Node 2', x: 285, y: 800, w: 135, h: 140, style: 'solid', parent: 'cluster', labelBottom: true },
+    { id: 'node-3', label: 'Node 3', x: 430, y: 800, w: 135, h: 140, style: 'solid', parent: 'cluster', labelBottom: true },
   ],
-  // 只有一個 pod 節點（在 node-1）；node-2、node-3 由 renderBlueprint 畫無 id 的 ghost pod。
-  podSlots: ['node-2', 'node-3'],
+  // 只有一個 pod 節點（在中間的 node-2）；node-1、node-3 由 renderBlueprint 畫無 id 的 ghost pod。
+  podSlots: ['node-1', 'node-3'],
+  // 圖例（只在完整版畫）：放在 cluster 框下方
+  legend: {
+    x: 130, y: 985, colWidth: 250,
+    colors: [['red', '紅：工作負載（跑程式）'], ['blue', '藍：網路（流量進出）'], ['yellow', '黃：設定與儲存'], ['grey', '灰：管理、權限、叢集外']],
+    lines: [['own', '實線：建立／控制'], ['ref', '虛線：流量或引用']],
+    boxes: [['dashed', 'cluster：整個叢集'], ['soft', 'Namespace：邏輯分組，不是機器'], ['solid', 'Node：機器，Pod 在這裡執行']],
+  },
   nodes: [
     {
       id: 'internet', abbr: 'net', label: 'Internet', x: 60, y: 80, outside: 'left', color: 'grey',
@@ -41,7 +50,7 @@ const BLUEPRINT = {
       cmd: 'kubectl get gateway -A',
     },
     {
-      id: 'metrics', abbr: 'mtr', label: 'metrics-server', x: 530, y: 80, group: 'cluster', color: 'grey',
+      id: 'metrics', abbr: 'mtr', label: 'metrics-server', x: 320, y: 80, group: 'cluster', color: 'grey',
       unlockLevel: 'metrics',
       blurb: '收集每個 Pod 的 CPU 與記憶體用量，HPA 和 kubectl top 靠它。',
       yaml: '# 通常用官方 manifest 安裝\n# kubectl apply -f components.yaml',
@@ -55,7 +64,7 @@ const BLUEPRINT = {
       cmd: 'kubectl get httproute -n web',
     },
     {
-      id: 'svc', abbr: 'svc', label: 'Service', x: 200, y: 200, group: 'ns-web', color: 'blue',
+      id: 'svc', abbr: 'svc', label: 'Service', x: 185, y: 720, group: 'ns-web', color: 'blue',
       unlockLevel: 'service',
       blurb: '固定的門牌：用 selector 找到 Pod，Pod 換了也找得到。',
       yaml: 'apiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  selector:\n    app: web\n  ports:\n  - port: 80\n    targetPort: 8080',
@@ -69,105 +78,105 @@ const BLUEPRINT = {
       cmd: 'kubectl get hpa -n web',
     },
     {
-      id: 'ns', abbr: 'ns', label: 'Namespace', x: 530, y: 200, group: 'ns-web', color: 'grey',
+      id: 'ns', abbr: 'ns', label: 'Namespace', x: 190, y: 200, group: 'ns-web', color: 'grey',
       unlockLevel: 'namespace',
       blurb: '把叢集切成多個房間，名稱與權限在房間內各自獨立。',
       yaml: 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: web',
       cmd: 'kubectl get ns',
     },
     {
-      id: 'deploy', abbr: 'deploy', label: 'Deployment', x: 330, y: 290, group: 'ns-web', color: 'red',
+      id: 'deploy', abbr: 'deploy', label: 'Deployment', x: 430, y: 300, group: 'ns-web', color: 'red',
       unlockLevel: 'deployment',
       blurb: '宣告「要幾個一樣的 Pod」，並負責滾動更新。',
       yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n      containers: [{ name: web, image: nginx }]',
       cmd: 'kubectl rollout status deploy/web -n web',
     },
     {
-      id: 'rs', abbr: 'rs', label: 'ReplicaSet', x: 430, y: 290, group: 'ns-web', color: 'red',
+      id: 'rs', abbr: 'rs', label: 'ReplicaSet', x: 350, y: 520, group: 'ns-web', color: 'red',
       unlockLevel: 'deployment',
       blurb: '確保 Pod 數量等於 replicas，少了就補。由 Deployment 建立。',
       yaml: '# 通常不手寫，由 Deployment 自動建立\napiVersion: apps/v1\nkind: ReplicaSet\nmetadata:\n  name: web-7d9c\nspec:\n  replicas: 3',
       cmd: 'kubectl get rs -n web',
     },
     {
-      id: 'sts', abbr: 'sts', label: 'StatefulSet', x: 530, y: 290, group: 'ns-web', color: 'red',
+      id: 'sts', abbr: 'sts', label: 'StatefulSet', x: 515, y: 720, group: 'ns-web', color: 'red',
       unlockLevel: 'statefulset',
       blurb: '給有狀態的 Pod 固定名字與各自的儲存空間，例如資料庫。',
       yaml: 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: db\nspec:\n  serviceName: db\n  replicas: 1\n  selector:\n    matchLabels:\n      app: db\n  template:\n    metadata:\n      labels:\n        app: db',
       cmd: 'kubectl get sts -n web',
     },
     {
-      id: 'pod', abbr: 'pod', label: 'Pod', x: 330, y: 425, group: 'node-1', color: 'red',
+      id: 'pod', abbr: 'pod', label: 'Pod', x: 350, y: 870, group: 'node-2', color: 'red',
       unlockLevel: 'pod-basics',
       blurb: '最小的執行單位：一個或多個容器一起住在同一個 Pod。',
       yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n  labels:\n    app: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27',
       cmd: 'kubectl get pod -n web -o wide',
     },
     {
-      id: 'cm', abbr: 'cm', label: 'ConfigMap', x: 530, y: 410, group: 'ns-web', color: 'yellow',
+      id: 'cm', abbr: 'cm', label: 'ConfigMap', x: 255, y: 660, group: 'ns-web', color: 'yellow',
       unlockLevel: 'configmap',
       blurb: '一般設定值，用環境變數或檔案的方式給 Pod 讀。',
       yaml: 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web-config\ndata:\n  LOG_LEVEL: info',
       cmd: 'kubectl get cm web-config -n web -o yaml',
     },
     {
-      id: 'secret', abbr: 'secret', label: 'Secret', x: 530, y: 500, group: 'ns-web', color: 'yellow',
+      id: 'secret', abbr: 'secret', label: 'Secret', x: 425, y: 660, group: 'ns-web', color: 'yellow',
       unlockLevel: 'secret',
       blurb: '密碼、token 等敏感設定，用法和 ConfigMap 相同。',
       yaml: 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: web-secret\ntype: Opaque\nstringData:\n  DB_PASSWORD: change-me',
       cmd: 'kubectl get secret web-secret -n web',
     },
     {
-      id: 'pvc', abbr: 'pvc', label: 'PVC', x: 530, y: 600, group: 'ns-web', color: 'yellow',
+      id: 'pvc', abbr: 'pvc', label: 'PVC', x: 530, y: 200, group: 'ns-web', color: 'yellow',
       unlockLevel: 'storage',
       blurb: 'Pod 申請儲存空間的單子：要多大、什麼類型。',
       yaml: 'apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: data\nspec:\n  accessModes: [ReadWriteOnce]\n  storageClassName: standard\n  resources:\n    requests:\n      storage: 1Gi',
       cmd: 'kubectl get pvc -n web',
     },
     {
-      id: 'lr', abbr: 'lr', label: 'LimitRange', x: 530, y: 700, group: 'ns-web', color: 'grey',
+      id: 'lr', abbr: 'lr', label: 'LimitRange', x: 340, y: 380, group: 'ns-web', color: 'grey',
       unlockLevel: 'limitrange',
       blurb: '幫沒寫 requests/limits 的容器補預設值，也能限制單一容器的上下限。',
       yaml: 'apiVersion: v1\nkind: LimitRange\nmetadata:\n  name: defaults\nspec:\n  limits:\n  - type: Container\n    defaultRequest:\n      cpu: 100m\n      memory: 128Mi\n    default:\n      cpu: 500m\n      memory: 256Mi',
       cmd: 'kubectl describe limitrange -n web',
     },
     {
-      id: 'quota', abbr: 'quota', label: 'ResourceQuota', x: 530, y: 800, group: 'ns-web', color: 'grey',
+      id: 'quota', abbr: 'quota', label: 'ResourceQuota', x: 190, y: 320, group: 'ns-web', color: 'grey',
       unlockLevel: 'limitrange',
       blurb: '整個 Namespace 的資源總額度：requests、limits 與物件數量的上限。',
       yaml: 'apiVersion: v1\nkind: ResourceQuota\nmetadata:\n  name: web-quota\nspec:\n  hard:\n    requests.cpu: "4"\n    requests.memory: 8Gi\n    limits.cpu: "8"\n    limits.memory: 16Gi\n    pods: "20"',
       cmd: 'kubectl describe resourcequota -n web',
     },
     {
-      id: 'role', abbr: 'role', label: 'Role', x: 270, y: 920, group: 'ns-web', color: 'grey',
+      id: 'role', abbr: 'role', label: 'Role', x: 530, y: 300, group: 'ns-web', color: 'grey',
       unlockLevel: 'rbac',
       blurb: '一張權限清單：可以對哪些資源做哪些動作。',
       yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  name: pod-reader\nrules:\n- apiGroups: [""]\n  resources: [pods]\n  verbs: [get, list]',
       cmd: 'kubectl get role -n web',
     },
     {
-      id: 'rb', abbr: 'rb', label: 'RoleBinding', x: 370, y: 920, group: 'ns-web', color: 'grey',
+      id: 'rb', abbr: 'rb', label: 'RoleBinding', x: 530, y: 400, group: 'ns-web', color: 'grey',
       unlockLevel: 'rbac',
       blurb: '把 Role 綁給某個身分（例如 ServiceAccount）。',
       yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: web-read\nsubjects:\n- kind: ServiceAccount\n  name: web\nroleRef:\n  kind: Role\n  name: pod-reader\n  apiGroup: rbac.authorization.k8s.io',
       cmd: 'kubectl auth can-i list pods --as=system:serviceaccount:web:web -n web',
     },
     {
-      id: 'sa', abbr: 'sa', label: 'ServiceAccount', x: 470, y: 920, group: 'ns-web', color: 'grey',
+      id: 'sa', abbr: 'sa', label: 'ServiceAccount', x: 540, y: 560, group: 'ns-web', color: 'grey',
       unlockLevel: 'rbac',
       blurb: 'Pod 的身分證，Pod 用它呼叫 Kubernetes API。',
       yaml: 'apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: web',
       cmd: 'kubectl get sa -n web',
     },
     {
-      id: 'pv', abbr: 'pv', label: 'PV', x: 530, y: 1025, group: 'cluster', color: 'yellow',
+      id: 'pv', abbr: 'pv', label: 'PV', x: 530, y: 80, group: 'cluster', color: 'yellow',
       unlockLevel: 'storage',
       blurb: '實際的一塊儲存空間，和 PVC 一對一綁定。',
       yaml: 'apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: pv-data\nspec:\n  capacity:\n    storage: 1Gi\n  accessModes: [ReadWriteOnce]\n  storageClassName: standard',
       cmd: 'kubectl get pv',
     },
     {
-      id: 'sc', abbr: 'sc', label: 'StorageClass', x: 660, y: 1025, outside: 'right', color: 'yellow',
+      id: 'sc', abbr: 'sc', label: 'StorageClass', x: 660, y: 80, outside: 'right', color: 'yellow',
       unlockLevel: 'storage',
       blurb: '儲存空間的型錄：PVC 指定它，系統自動建出 PV。',
       yaml: 'apiVersion: storage.k8s.io/v1\nkind: StorageClass\nmetadata:\n  name: standard\nprovisioner: example.com/disk\nreclaimPolicy: Delete',
