@@ -73,6 +73,7 @@ test('other task types are checked', () => {
 
 // ---------- M1～M5：新題型、總關、跨檔一致性 ----------
 const { BLUEPRINT } = require('../src/data/blueprint.js');
+const { COMPONENTS } = require('../src/data/components.js');
 
 // 計畫的關卡 id 表（docs/superpowers/plans/2026-10-24-m1-m5-full-game.md），index + 1 = order
 const PLAN_IDS = ['what-is-k8s', 'components', 'kubectl-basics', 'local-cluster', 'pod-basics', 'pod-lifecycle',
@@ -133,15 +134,24 @@ test('slider 題型驗證', () => {
 
 test('cross-ref：order 在 1..30 且與計畫表一致、blueprintFocus 與 connect nodes 存在、unlockLevel 都是計畫 id', () => {
   const nodeIds = new Set(BLUEPRINT.nodes.map((n) => n.id));
+  const focusIds = new Set(BLUEPRINT.nodes.concat(COMPONENTS.nodes).map((n) => n.id));
   assert.equal(PLAN_IDS.length, 30);
   assert.equal(new Set(PLAN_IDS).size, 30);
   assert.deepEqual(LEVELS.map((l) => l.id).sort(), PLAN_IDS.slice().sort());
   for (const l of LEVELS) {
     assert.ok(Number.isInteger(l.order) && l.order >= 1 && l.order <= 30, l.id + ' order');
     assert.equal(PLAN_IDS.indexOf(l.id) + 1, l.order, l.id + ' 的 order 要與計畫表一致');
-    l.blueprintFocus.forEach((id) => assert.ok(nodeIds.has(id), l.id + ' blueprintFocus ' + id));
+    l.blueprintFocus.forEach((id) => assert.ok(focusIds.has(id), l.id + ' blueprintFocus ' + id));
     l.tasks.filter((t) => t.type === 'connect').forEach((t) =>
       t.nodes.forEach((id) => assert.ok(nodeIds.has(id), l.id + ' connect node ' + id)));
   }
-  for (const n of BLUEPRINT.nodes) assert.ok(PLAN_IDS.includes(n.unlockLevel), n.id + ' unlockLevel ' + n.unlockLevel);
+  for (const n of BLUEPRINT.nodes.concat(COMPONENTS.nodes)) assert.ok(PLAN_IDS.includes(n.unlockLevel), n.id + ' unlockLevel ' + n.unlockLevel);
+});
+
+test('第 1～4 關的藍圖焦點標叢集元件', () => {
+  const focus = (id) => LEVELS.find((l) => l.id === id).blueprintFocus;
+  assert.deepEqual(focus('what-is-k8s'), ['c-pod', 'apiserver']);
+  assert.deepEqual(focus('components'), ['apiserver', 'scheduler', 'ctrl-mgr', 'etcd', 'kubelet']);
+  assert.deepEqual(focus('kubectl-basics'), ['user', 'apiserver']);
+  assert.deepEqual(focus('local-cluster'), ['apiserver', 'kubelet', 'runtime']);
 });

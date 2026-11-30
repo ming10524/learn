@@ -207,3 +207,35 @@ test('renderBlueprint: 每個 Node 框的 pod 旁各一隻皮克敏', () => {
   const svg = renderBlueprint(BLUEPRINT, { unlocked: new Set(['pod-basics']), assets: { pikmin: 'data:image/png;base64,AAA' } });
   assert.equal((svg.match(/<image class="pikmin/g) || []).length, 1 + BLUEPRINT.podSlots.length);
 });
+
+test('renderBlueprint: mirrorOf 群組畫出 ghost 複本，沒有 data-node', () => {
+  const bp = {
+    width: 400, height: 300,
+    groups: [
+      { id: 'a', label: 'A', x: 0, y: 0, w: 150, h: 250, style: 'solid' },
+      { id: 'b', label: 'B', x: 200, y: 0, w: 150, h: 250, style: 'solid', mirrorOf: 'a' },
+    ],
+    nodes: [
+      { id: 'k', abbr: 'k', label: 'kubelet', x: 75, y: 60, group: 'a', color: 'grey', unlockLevel: 'x' },
+      { id: 'r', abbr: 'r', label: 'runtime', x: 75, y: 180, group: 'a', color: 'grey', unlockLevel: 'x' },
+    ],
+    edges: [{ from: 'k', to: 'r', kind: 'own' }],
+  };
+  const svg = renderBlueprint(bp, { unlocked: new Set(['x']) });
+  const ghosts = svg.match(/<g class="ghost-node[^"]*"[^>]*>.*?<\/g>/g) || [];
+  assert.equal(ghosts.length, 2);
+  for (const g of ghosts) assert.doesNotMatch(g, /data-node|class="hit"/);
+  assert.match(ghosts[0], /x="275"/, 'ghost 平移 200');
+  assert.equal((svg.match(/class="edge own ghost/g) || []).length, 1);
+  const locked = renderBlueprint(bp, { unlocked: new Set() });
+  assert.match(locked, /class="ghost-node locked"/);
+});
+
+test('renderBlueprint: 縮寫超過 6 個字時縮小字級，避免超出六角形', () => {
+  const bp = { width: 200, height: 200, groups: [], edges: [],
+    nodes: [{ id: 'k', abbr: 'kubelet', label: 'kubelet', x: 50, y: 50, color: 'grey', unlockLevel: 'x' },
+      { id: 'd', abbr: 'deploy', label: 'Deployment', x: 150, y: 50, color: 'red', unlockLevel: 'x' }] };
+  const svg = renderBlueprint(bp, { unlocked: new Set(['x']) });
+  assert.match(svg, /<text class="abbr long"[^>]*>kubelet</);
+  assert.match(svg, /<text class="abbr"[^>]*>deploy</);
+});
