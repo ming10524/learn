@@ -73,3 +73,18 @@ test('COMPONENTS：完整版一開啟就顯示整張寬度（initialWidth 720）
   const vb = renderBlueprint(COMPONENTS, { unlocked: new Set() }).match(/^<svg[^>]*viewBox="([^"]+)"/)[1].split(' ').map(Number);
   assert.deepEqual(vb.slice(0, 3), [0, 0, 720]);
 });
+
+test('COMPONENTS：連線不穿過群組名稱', () => {
+  for (const g of COMPONENTS.groups) {
+    const lx = g.labelX != null ? g.labelX : g.x + 8;
+    const ly = g.labelBottom ? g.y + g.h - 8 : g.y + 18;
+    const box = { x0: lx - 3, x1: lx + g.label.length * 10 + 3, y0: ly - 14, y1: ly + 4 }; // 13px 字，中文約 10px／字（保守估計）
+    for (const e of COMPONENTS.edges) {
+      const [ax, ay, bx, by] = bpEdgeEnds(byId.get(e.from), byId.get(e.to));
+      for (let i = 0; i <= 200; i++) {
+        const x = ax + (bx - ax) * i / 200, y = ay + (by - ay) * i / 200;
+        assert.ok(!(x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1), e.from + '->' + e.to + ' 穿過 ' + g.id + ' 名稱');
+      }
+    }
+  }
+});

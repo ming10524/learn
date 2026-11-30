@@ -30,6 +30,14 @@ class BuildTest(unittest.TestCase):
         dist = (ROOT / "dist" / "k8s-pikmin.html").read_text(encoding="utf-8")
         self.assertEqual(dist, self.html, "dist/k8s-pikmin.html 過期，請執行 python3 tools/build.py")
 
+    def test_dev_index_loads_same_scripts_as_build(self):
+        """src/index.html 的 <script src> 順序必須與 JS_ORDER 一致，開發模式才不會少載檔案。"""
+        import re
+        from build import JS_ORDER
+        index = (ROOT / "src" / "index.html").read_text(encoding="utf-8")
+        srcs = [s for s in re.findall(r'<script src="([^"]+)"', index) if s != "assets/assets.js"]
+        self.assertEqual(srcs, JS_ORDER)
+
 
 if __name__ == "__main__":
     unittest.main()
