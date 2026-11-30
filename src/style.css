@@ -339,3 +339,8 @@ svg.blueprint .node.picked polygon { stroke: #fff; stroke-width: 6; }
 .intro-table thead th { color: var(--text-dim); font-weight: normal; border-top: 0; }
 .intro-table tbody th { white-space: nowrap; font-weight: bold; }
 .intro-icon { display: inline-block; width: 52px; text-align: center; vertical-align: middle; margin-right: 4px; }
+
+/* 藍圖圖例 */
+svg.blueprint .legend-title { font-size: 13px; font-weight: 700; text-anchor: start; fill: var(--text); }
+svg.blueprint .legend-text { font-size: 12px; text-anchor: start; fill: var(--text-dim); }
+svg.blueprint .legend polygon { stroke-width: 1.5; }

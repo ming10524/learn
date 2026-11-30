@@ -211,9 +211,9 @@
     const line = (e, cls, marker) => {
       const a = NODE_BY_ID.get(e.from), b = NODE_BY_ID.get(e.to);
       if (!a || !b) return '';
-      const dx = b.x - a.x, dy = b.y - a.y, t = (BP_HEX_R + 2) / (Math.hypot(dx, dy) || 1);
-      return '<line class="' + cls + '" x1="' + (a.x + dx * t).toFixed(1) + '" y1="' + (a.y + dy * t).toFixed(1) +
-        '" x2="' + (b.x - dx * t).toFixed(1) + '" y2="' + (b.y - dy * t).toFixed(1) + '"' + (marker ? ' marker-end="url(#user-arrow-' + marker + ')"' : '') + '/>';
+      const [x1, y1, x2, y2] = bpEdgeEnds(a, b);
+      return '<line class="' + cls + '" x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) +
+        '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"' + (marker ? ' marker-end="url(#user-arrow-' + marker + ')"' : '') + '/>';
     };
     const marker = (id) => '<marker id="user-arrow-' + id + '" class="user-arrow-' + id + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker>';
     return '<defs>' + marker('ok') + marker('wrong') + '</defs><g class="user-edges" style="pointer-events:none">' +
