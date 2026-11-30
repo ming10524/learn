@@ -20,15 +20,58 @@ test('blueprint has viewBox size and the 22 node ids', () => {
   assert.deepEqual(BLUEPRINT.nodes.map((n) => n.id).sort(), IDS.slice().sort());
 });
 
-test('groups: cluster > ns-web > node-1..3', () => {
+test('groups: cluster 底下並列 ns-web 與 node-1..3（Namespace 是邏輯分組，不包含 Node）', () => {
   const g = new Map(BLUEPRINT.groups.map((x) => [x.id, x]));
   assert.equal(g.get('cluster').style, 'dashed');
   assert.equal(g.get('ns-web').style, 'soft');
   assert.equal(g.get('ns-web').parent, 'cluster');
+  const ns = g.get('ns-web');
   for (const id of ['node-1', 'node-2', 'node-3']) {
-    assert.equal(g.get(id).style, 'solid');
-    assert.equal(g.get(id).parent, 'ns-web');
+    const n = g.get(id);
+    assert.equal(n.style, 'solid');
+    assert.equal(n.parent, 'cluster');
+    const overlap = n.x < ns.x + ns.w && n.x + n.w > ns.x && n.y < ns.y + ns.h && n.y + n.h > ns.y;
+    assert.ok(!overlap, id + ' 框不可與 ns-web 框重疊');
   }
+});
+
+test('連線不穿過其他節點的六角形（含 ghost pod）', () => {
+  const { bpEdgeEnds } = require('../src/engine/blueprint.js');
+  const g = new Map(BLUEPRINT.groups.map((x) => [x.id, x]));
+  const pod = byId.get('pod');
+  const home = g.get(pod.group);
+  const hexes = BLUEPRINT.nodes.map((n) => ({ id: n.id, x: n.x, y: n.y }))
+    .concat(BLUEPRINT.podSlots.map((id) => ({ id: 'ghost:' + id, x: pod.x - home.x + g.get(id).x, y: pod.y - home.y + g.get(id).y })));
+  for (const e of BLUEPRINT.edges) {
+    const [ax, ay, bx, by] = bpEdgeEnds(byId.get(e.from), byId.get(e.to));
+    const dx = bx - ax, dy = by - ay;
+    for (const h of hexes) {
+      if (h.id === e.from || h.id === e.to) continue;
+      const t = Math.max(0, Math.min(1, ((h.x - ax) * dx + (h.y - ay) * dy) / (dx * dx + dy * dy)));
+      const d = Math.hypot(ax + t * dx - h.x, ay + t * dy - h.y);
+      assert.ok(d >= 40, e.from + '->' + e.to + ' 擦過 ' + h.id + '（距 ' + d.toFixed(0) + '）');
+    }
+  }
+});
+
+test('bpEdgeEnds：往下的線從名稱下方開始，不壓到自己的名稱', () => {
+  const { bpEdgeEnds } = require('../src/engine/blueprint.js');
+  const a = { x: 100, y: 100, abbr: 'svc', label: 'Service' };
+  const b = { x: 100, y: 300, abbr: 'pod', label: 'Pod' };
+  const [, y1, , y2] = bpEdgeEnds(a, b);
+  assert.ok(y1 >= 100 + 32 + 22, 'start below label, got ' + y1);
+  assert.equal(y2, 300 - 34);
+  const c = { x: 300, y: 100, abbr: 'deploy', label: 'Deployment' };
+  assert.equal(bpEdgeEnds(a, c)[0], 100 + 34, 'horizontal line keeps hex-edge start');
+});
+
+test('renderBlueprint: 完整版畫圖例，mini 不畫', () => {
+  const svg = renderBlueprint(BLUEPRINT, { unlocked: new Set() });
+  assert.match(svg, /<g class="legend">/);
+  for (const [, text] of BLUEPRINT.legend.colors.concat(BLUEPRINT.legend.lines, BLUEPRINT.legend.boxes)) {
+    assert.ok(svg.includes(text), text);
+  }
+  assert.doesNotMatch(renderBlueprint(BLUEPRINT, { unlocked: new Set(), mini: true }), /class="legend"/);
 });
 
 test('every edge endpoint exists and kind is own|ref', () => {
@@ -163,4 +206,36 @@ test('lr / quota：在 ns-web 框內、由 limitrange 解鎖、與其他節點�
 test('renderBlueprint: 每個 Node 框的 pod 旁各一隻皮克敏', () => {
   const svg = renderBlueprint(BLUEPRINT, { unlocked: new Set(['pod-basics']), assets: { pikmin: 'data:image/png;base64,AAA' } });
   assert.equal((svg.match(/<image class="pikmin/g) || []).length, 1 + BLUEPRINT.podSlots.length);
+});
+
+test('renderBlueprint: mirrorOf 群組畫出 ghost 複本，沒有 data-node', () => {
+  const bp = {
+    width: 400, height: 300,
+    groups: [
+      { id: 'a', label: 'A', x: 0, y: 0, w: 150, h: 250, style: 'solid' },
+      { id: 'b', label: 'B', x: 200, y: 0, w: 150, h: 250, style: 'solid', mirrorOf: 'a' },
+    ],
+    nodes: [
+      { id: 'k', abbr: 'k', label: 'kubelet', x: 75, y: 60, group: 'a', color: 'grey', unlockLevel: 'x' },
+      { id: 'r', abbr: 'r', label: 'runtime', x: 75, y: 180, group: 'a', color: 'grey', unlockLevel: 'x' },
+    ],
+    edges: [{ from: 'k', to: 'r', kind: 'own' }],
+  };
+  const svg = renderBlueprint(bp, { unlocked: new Set(['x']) });
+  const ghosts = svg.match(/<g class="ghost-node[^"]*"[^>]*>.*?<\/g>/g) || [];
+  assert.equal(ghosts.length, 2);
+  for (const g of ghosts) assert.doesNotMatch(g, /data-node|class="hit"/);
+  assert.match(ghosts[0], /x="275"/, 'ghost 平移 200');
+  assert.equal((svg.match(/class="edge own ghost/g) || []).length, 1);
+  const locked = renderBlueprint(bp, { unlocked: new Set() });
+  assert.match(locked, /class="ghost-node locked"/);
+});
+
+test('renderBlueprint: 縮寫超過 6 個字時縮小字級，避免超出六角形', () => {
+  const bp = { width: 200, height: 200, groups: [], edges: [],
+    nodes: [{ id: 'k', abbr: 'kubelet', label: 'kubelet', x: 50, y: 50, color: 'grey', unlockLevel: 'x' },
+      { id: 'd', abbr: 'deploy', label: 'Deployment', x: 150, y: 50, color: 'red', unlockLevel: 'x' }] };
+  const svg = renderBlueprint(bp, { unlocked: new Set(['x']) });
+  assert.match(svg, /<text class="abbr long"[^>]*>kubelet</);
+  assert.match(svg, /<text class="abbr"[^>]*>deploy</);
 });

@@ -20,7 +20,7 @@ const NEXT = { type: 'NEXT_TASK' };
 const toTasks = () => run(initialState([L], {}), { type: 'START_LEVEL', levelId: 'L' }, { type: 'NEXT_CARD' }, { type: 'NEXT_CARD' }, { type: 'NEXT_CARD' });
 
 test('initialState', () => {
-  assert.deepEqual(initialState([L], {}), { screen: 'home', levelId: null, phase: 'story', cardIndex: 0, taskIndex: 0, wrong: 0, taskState: {}, returnScreen: null });
+  assert.deepEqual(initialState([L], {}), { screen: 'home', levelId: null, phase: 'story', cardIndex: 0, taskIndex: 0, wrong: 0, taskState: {}, returnScreen: null, bpView: null });
 });
 
 test('卡片推進 story -> teach -> task', () => {
@@ -345,4 +345,22 @@ test('SHOW_AREA_CLEAR 只在「該區最後一關、非 final」的 result 有�
   assert.equal(run3(rf, { type: 'SHOW_AREA_CLEAR' }), rf, 'final 關卡走 SHOW_ENDING，不走區域動畫');
   // 非 result 畫面無效
   assert.equal(run3(initialState(ctx3.levels, {}), { type: 'SHOW_AREA_CLEAR' }).screen, 'home');
+});
+
+test('藍圖分頁：SET_BP_VIEW 只改 bpView，不動 screen／returnScreen', () => {
+  const opened = run(toTasks(), { type: 'OPEN_BLUEPRINT' });
+  const s = run(opened, { type: 'SET_BP_VIEW', view: 'components' });
+  assert.equal(s.bpView, 'components');
+  assert.equal(s.screen, 'blueprint');
+  assert.equal(s.returnScreen, 'level');
+  assert.equal(run(s, { type: 'CLOSE_BLUEPRINT' }).screen, 'level');
+  assert.equal(run(s, { type: 'SET_BP_VIEW', view: 'nope' }), s, '未知分頁忽略');
+});
+
+test('藍圖分頁：OPEN_BLUEPRINT 帶 view 時設定 bpView，不帶時保留', () => {
+  const s = run(toTasks(), { type: 'OPEN_BLUEPRINT', view: 'components' });
+  assert.equal(s.bpView, 'components');
+  assert.equal(s.returnScreen, 'level');
+  const back = run(s, { type: 'CLOSE_BLUEPRINT' });
+  assert.equal(run(back, { type: 'OPEN_BLUEPRINT' }).bpView, 'components');
 });
