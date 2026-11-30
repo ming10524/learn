@@ -1,0 +1,242 @@
+{
+ "pikmin_red": {
+  "w": 24,
+  "h": 24,
+  "fps": 6,
+  "states": {
+   "idle": {
+    "x": 0,
+    "y": 0,
+    "frames": 2
+   },
+   "walk": {
+    "x": 48,
+    "y": 0,
+    "frames": 2
+   },
+   "carry": {
+    "x": 96,
+    "y": 0,
+    "frames": 2
+   },
+   "pluck": {
+    "x": 144,
+    "y": 0,
+    "frames": 3
+   }
+  }
+ },
+ "pikmin_yellow": {
+  "w": 24,
+  "h": 24,
+  "fps": 6,
+  "states": {
+   "idle": {
+    "x": 0,
+    "y": 24,
+    "frames": 2
+   },
+   "walk": {
+    "x": 48,
+    "y": 24,
+    "frames": 2
+   },
+   "carry": {
+    "x": 96,
+    "y": 24,
+    "frames": 2
+   },
+   "pluck": {
+    "x": 144,
+    "y": 24,
+    "frames": 3
+   }
+  }
+ },
+ "pikmin_blue": {
+  "w": 24,
+  "h": 24,
+  "fps": 6,
+  "states": {
+   "idle": {
+    "x": 0,
+    "y": 48,
+    "frames": 2
+   },
+   "walk": {
+    "x": 48,
+    "y": 48,
+    "frames": 2
+   },
+   "carry": {
+    "x": 96,
+    "y": 48,
+    "frames": 2
+   },
+   "pluck": {
+    "x": 144,
+    "y": 48,
+    "frames": 3
+   }
+  }
+ },
+ "olimar": {
+  "w": 24,
+  "h": 32,
+  "fps": 4,
+  "states": {
+   "idle": {
+    "x": 216,
+    "y": 0,
+    "frames": 2
+   },
+   "whistle": {
+    "x": 264,
+    "y": 0,
+    "frames": 2
+   }
+  }
+ },
+ "bulborb": {
+  "w": 40,
+  "h": 32,
+  "fps": 4,
+  "states": {
+   "idle": {
+    "x": 312,
+    "y": 0,
+    "frames": 2
+   },
+   "bite": {
+    "x": 392,
+    "y": 0,
+    "frames": 2
+   }
+  }
+ },
+ "onion_red": {
+  "w": 48,
+  "h": 48,
+  "fps": 4,
+  "states": {
+   "idle": {
+    "x": 0,
+    "y": 72,
+    "frames": 1
+   }
+  }
+ },
+ "onion_yellow": {
+  "w": 48,
+  "h": 48,
+  "fps": 4,
+  "states": {
+   "idle": {
+    "x": 48,
+    "y": 72,
+    "frames": 1
+   }
+  }
+ },
+ "onion_blue": {
+  "w": 48,
+  "h": 48,
+  "fps": 4,
+  "states": {
+   "idle": {
+    "x": 96,
+    "y": 72,
+    "frames": 1
+   }
+  }
+ },
+ "ship": {
+  "w": 64,
+  "h": 48,
+  "fps": 4,
+  "states": {
+   "broken": {
+    "x": 144,
+    "y": 72,
+    "frames": 1
+   },
+   "complete": {
+    "x": 208,
+    "y": 72,
+    "frames": 1
+   }
+  }
+ },
+ "flower_leaf": {
+  "w": 12,
+  "h": 12,
+  "fps": 4,
+  "states": {
+   "idle": {
+    "x": 272,
+    "y": 72,
+    "frames": 1
+   }
+  }
+ },
+ "flower_bud": {
+  "w": 12,
+  "h": 12,
+  "fps": 4,
+  "states": {
+   "idle": {
+    "x": 284,
+    "y": 72,
+    "frames": 1
+   }
+  }
+ },
+ "flower_bloom": {
+  "w": 12,
+  "h": 12,
+  "fps": 4,
+  "states": {
+   "idle": {
+    "x": 296,
+    "y": 72,
+    "frames": 1
+   }
+  }
+ },
+ "blueprint": {
+  "w": 16,
+  "h": 16,
+  "fps": 4,
+  "states": {
+   "idle": {
+    "x": 320,
+    "y": 72,
+    "frames": 1
+   }
+  }
+ },
+ "sunset": {
+  "w": 16,
+  "h": 16,
+  "fps": 4,
+  "states": {
+   "idle": {
+    "x": 336,
+    "y": 72,
+    "frames": 1
+   }
+  }
+ },
+ "ship_part": {
+  "w": 16,
+  "h": 16,
+  "fps": 4,
+  "states": {
+   "idle": {
+    "x": 0,
+    "y": 120,
+    "frames": 30
+   }
+  }
+ }
+}

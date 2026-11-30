@@ -1,0 +1,166 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { BLUEPRINT } = require('../src/data/blueprint.js');
+const { renderBlueprint } = require('../src/engine/blueprint.js');
+
+const IDS = ['internet', 'helm', 'gw', 'route', 'svc', 'deploy', 'rs', 'pod', 'sts', 'cm',
+  'secret', 'pvc', 'pv', 'sc', 'hpa', 'sa', 'role', 'rb', 'ns', 'metrics', 'lr', 'quota'];
+const byId = new Map(BLUEPRINT.nodes.map((n) => [n.id, n]));
+const hasEdge = (from, to, kind) =>
+  BLUEPRINT.edges.some((e) => e.from === from && e.to === to && (!kind || e.kind === kind));
+const nodeTag = (svg, id) => {
+  const m = svg.match(new RegExp('<g [^>]*data-node="' + id + '"[^>]*>'));
+  assert.ok(m, 'node element for ' + id);
+  return m[0];
+};
+
+test('blueprint has viewBox size and the 22 node ids', () => {
+  assert.equal(BLUEPRINT.width, 720);
+  assert.equal(BLUEPRINT.height, 1100);
+  assert.deepEqual(BLUEPRINT.nodes.map((n) => n.id).sort(), IDS.slice().sort());
+});
+
+test('groups: cluster > ns-web > node-1..3', () => {
+  const g = new Map(BLUEPRINT.groups.map((x) => [x.id, x]));
+  assert.equal(g.get('cluster').style, 'dashed');
+  assert.equal(g.get('ns-web').style, 'soft');
+  assert.equal(g.get('ns-web').parent, 'cluster');
+  for (const id of ['node-1', 'node-2', 'node-3']) {
+    assert.equal(g.get(id).style, 'solid');
+    assert.equal(g.get(id).parent, 'ns-web');
+  }
+});
+
+test('every edge endpoint exists and kind is own|ref', () => {
+  for (const e of BLUEPRINT.edges) {
+    assert.ok(byId.has(e.from), 'from ' + e.from);
+    assert.ok(byId.has(e.to), 'to ' + e.to);
+    assert.ok(e.kind === 'own' || e.kind === 'ref', e.kind);
+  }
+});
+
+test('every node has non-empty unlockLevel, blurb, yaml, cmd and valid color', () => {
+  for (const n of BLUEPRINT.nodes) {
+    for (const k of ['unlockLevel', 'abbr', 'label', 'blurb', 'yaml', 'cmd']) {
+      assert.ok(typeof n[k] === 'string' && n[k].length > 0, n.id + '.' + k);
+    }
+    assert.ok(['red', 'yellow', 'blue', 'grey'].includes(n.color), n.id + '.color');
+    assert.ok(n.yaml.split('\n').length <= 15, n.id + ' yaml <= 15 lines');
+  }
+});
+
+test('edges match spec section 6', () => {
+  const own = [['deploy', 'rs'], ['rs', 'pod'], ['sts', 'pod'], ['pvc', 'pv'], ['pv', 'pvc'],
+    ['sc', 'pv'], ['hpa', 'deploy']];
+  const ref = [['internet', 'gw'], ['gw', 'route'], ['route', 'svc'], ['svc', 'pod'],
+    ['cm', 'pod'], ['secret', 'pod'], ['sa', 'pod'], ['rb', 'role'], ['rb', 'sa']];
+  for (const [a, b] of own) assert.ok(hasEdge(a, b, 'own'), a + '->' + b + ' own');
+  for (const [a, b] of ref) assert.ok(hasEdge(a, b, 'ref'), a + '->' + b + ' ref');
+  assert.equal(BLUEPRINT.edges.length, own.length + ref.length);
+});
+
+test('renderBlueprint: locked nodes get class "node locked" ; tappable in full mode, pointer-events:none in mini', () => {
+  const svg = renderBlueprint(BLUEPRINT, { unlocked: new Set(['pod-basics']) });
+  const pod = nodeTag(svg, 'pod');
+  assert.doesNotMatch(pod, /locked/);
+  const svc = nodeTag(svg, 'svc');
+  assert.match(svc, /class="node locked"/);
+  assert.doesNotMatch(svc, /pointer-events:none/);
+  const mini = nodeTag(renderBlueprint(BLUEPRINT, { unlocked: new Set(['pod-basics']), mini: true }), 'svc');
+  assert.match(mini, /class="node locked"/);
+  assert.match(mini, /pointer-events:none/);
+});
+
+test('renderBlueprint: focus nodes and incident edges get class focus', () => {
+  const svg = renderBlueprint(BLUEPRINT, { unlocked: new Set(['pod-basics', 'service']), focus: ['svc'] });
+  assert.match(nodeTag(svg, 'svc'), /class="node[^"]*\bfocus\b/);
+  assert.doesNotMatch(nodeTag(svg, 'pod'), /\bfocus\b/);
+  assert.match(svg, /<line [^>]*class="edge ref[^"]*\bfocus\b[^"]*"[^>]*data-edge="svc-pod"/);
+  assert.match(svg, /<line [^>]*class="edge ref[^"]*\bfocus\b[^"]*"[^>]*data-edge="route-svc"/);
+  assert.doesNotMatch(svg, /<line [^>]*class="[^"]*\bfocus\b[^"]*"[^>]*data-edge="deploy-rs"/);
+});
+
+test('renderBlueprint: mini mode has no <text>, normal mode has text', () => {
+  const opts = { unlocked: new Set() };
+  assert.match(renderBlueprint(BLUEPRINT, opts), /<text/);
+  assert.doesNotMatch(renderBlueprint(BLUEPRINT, { ...opts, mini: true }), /<text/);
+});
+
+test('renderBlueprint: pikmin image only when assets.pikmin is given', () => {
+  const plain = renderBlueprint(BLUEPRINT, { unlocked: new Set() });
+  assert.doesNotMatch(plain, /<image/);
+  const withImg = renderBlueprint(BLUEPRINT, { unlocked: new Set(), assets: { pikmin: 'data:image/png;base64,AAA' } });
+  assert.match(withImg, /<image [^>]*href="data:image\/png;base64,AAA"/);
+});
+
+test('renderBlueprint escapes text', () => {
+  const bp = { width: 100, height: 100, groups: [{ id: 'cluster', label: 'a<b&"c', x: 0, y: 0, w: 50, h: 50, style: 'dashed' }],
+    nodes: [], edges: [] };
+  const svg = renderBlueprint(bp, { unlocked: new Set() });
+  assert.match(svg, /a&lt;b&amp;&quot;c/);
+});
+
+test('renderBlueprint: full mode starts at 2x zoom (viewBox width 360, top-center); mini shows all', () => {
+  const vb = (svg) => svg.match(/^<svg[^>]*viewBox="([^"]+)"/)[1].split(' ').map(Number);
+  const [x, y, w, h] = vb(renderBlueprint(BLUEPRINT, { unlocked: new Set() }));
+  assert.equal(w, 360);
+  assert.equal(y, 0);
+  assert.equal(x, (720 - 360) / 2);
+  assert.equal(h, 550);
+  assert.deepEqual(vb(renderBlueprint(BLUEPRINT, { unlocked: new Set(), mini: true })), [0, 0, 720, 1100]);
+});
+
+test('renderBlueprint: every non-mini node has a transparent hit circle r >= 44; mini has none', () => {
+  const svg = renderBlueprint(BLUEPRINT, { unlocked: new Set() });
+  for (const n of BLUEPRINT.nodes) {
+    const m = svg.match(new RegExp('<g [^>]*data-node="' + n.id + '"[^>]*>(.*?)</g>'));
+    assert.ok(m, n.id);
+    const c = m[1].match(/<circle class="hit"[^>]*r="(\d+(?:\.\d+)?)"[^>]*fill="transparent"/);
+    assert.ok(c, 'hit circle for ' + n.id);
+    assert.ok(Number(c[1]) >= 44, n.id + ' r >= 44');
+  }
+  assert.doesNotMatch(renderBlueprint(BLUEPRINT, { unlocked: new Set(), mini: true }), /class="hit"/);
+});
+
+test('hit circles (r=44) of different nodes do not overlap', () => {
+  const ns = BLUEPRINT.nodes;
+  for (let i = 0; i < ns.length; i++) {
+    for (let j = i + 1; j < ns.length; j++) {
+      const d = Math.hypot(ns[i].x - ns[j].x, ns[i].y - ns[j].y);
+      assert.ok(d >= 88, ns[i].id + '/' + ns[j].id + ' distance ' + d);
+    }
+  }
+});
+
+test('renderBlueprint: locked edges use the grey locked marker, focus wins over locked', () => {
+  const svg = renderBlueprint(BLUEPRINT, { unlocked: new Set(['pod-basics']), focus: ['svc'] });
+  assert.match(svg, /<marker id="bp-arrow-locked"/);
+  assert.match(svg, /data-edge="deploy-rs"[^>]*marker-end="url\(#bp-arrow-locked\)"/);
+  assert.match(svg, /data-edge="svc-pod"[^>]*marker-end="url\(#bp-arrow-focus\)"/);
+  const open = renderBlueprint(BLUEPRINT, { unlocked: new Set(['deployment', 'pod-basics']) });
+  assert.match(open, /data-edge="deploy-rs"[^>]*marker-end="url\(#bp-arrow-own\)"/);
+});
+
+test('storage labels are short so they fit their box', () => {
+  for (const id of ['pvc', 'pv', 'sc']) {
+    assert.ok(BLUEPRINT.nodes.find((n) => n.id === id).label.length <= 12, id);
+  }
+});
+
+test('lr / quota：在 ns-web 框內、由 limitrange 解鎖、與其他節點中心距 ≥ 100', () => {
+  const ns = BLUEPRINT.groups.find((g) => g.id === 'ns-web');
+  for (const id of ['lr', 'quota']) {
+    const n = byId.get(id);
+    assert.equal(n.unlockLevel, 'limitrange');
+    assert.equal(n.group, 'ns-web');
+    assert.ok(n.x - 32 >= ns.x && n.x + 32 <= ns.x + ns.w && n.y - 32 >= ns.y && n.y + 46 <= ns.y + ns.h, id + ' inside ns-web');
+    for (const o of BLUEPRINT.nodes) {
+      if (o.id !== id) assert.ok(Math.hypot(o.x - n.x, o.y - n.y) >= 100, id + '/' + o.id);
+    }
+  }
+});
+
+test('renderBlueprint: 每個 Node 框的 pod 旁各一隻皮克敏', () => {
+  const svg = renderBlueprint(BLUEPRINT, { unlocked: new Set(['pod-basics']), assets: { pikmin: 'data:image/png;base64,AAA' } });
+  assert.equal((svg.match(/<image class="pikmin/g) || []).length, 1 + BLUEPRINT.podSlots.length);
+});

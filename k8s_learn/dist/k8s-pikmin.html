@@ -1,0 +1,3668 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>皮克敏 × Kubernetes</title>
+<style>
+:root {
+  --pikmin-red: #e8453c;
+  --pikmin-yellow: #f5c518;
+  --pikmin-blue: #3b82f6;
+  --bg: #1b2a1f;
+  --bg-card: #26392b;
+  --text: #f2f5ef;
+  --text-dim: #aebcaa;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  touch-action: manipulation;
+}
+#app {
+  width: 360px;
+  max-width: 100%;
+  margin: 0 auto;
+  min-height: 100dvh;
+  position: relative;
+  padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+}
+.btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--pikmin-blue);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.btn:active { filter: brightness(0.9); }
+.pixel { image-rendering: crisp-edges; image-rendering: pixelated; }
+
+/* ===== 藍圖（blueprint.js 產生的 SVG） ===== */
+:root {
+  --bp-line: #cfd8cb;
+  --bp-locked: #5d6a5f;
+  --bp-focus: #ffe680;
+}
+svg.blueprint { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
+svg.blueprint text { font-family: inherit; text-anchor: middle; fill: var(--text); pointer-events: none; }
+svg.blueprint .abbr { font-size: 15px; font-weight: 700; fill: #fff; }
+svg.blueprint .label { font-size: 11px; fill: var(--text-dim); }
+svg.blueprint .group-label { font-size: 13px; text-anchor: start; fill: var(--text-dim); }
+/* 群組框：cluster 虛線、namespace 淺色、Node 實線 */
+svg.blueprint .group rect { fill: none; stroke: var(--bp-line); stroke-width: 2; }
+svg.blueprint .group.dashed rect { stroke-dasharray: 10 6; }
+svg.blueprint .group.soft rect { fill: rgba(255, 255, 255, 0.05); stroke: rgba(207, 216, 203, 0.35); }
+svg.blueprint .group.solid rect { fill: rgba(0, 0, 0, 0.15); stroke-width: 2.5; }
+/* 節點顏色 */
+svg.blueprint polygon { stroke: #fff; stroke-width: 2; fill: var(--bp-locked); }
+svg.blueprint [data-color="red"] polygon { fill: var(--pikmin-red); }
+svg.blueprint [data-color="yellow"] polygon { fill: var(--pikmin-yellow); }
+svg.blueprint [data-color="blue"] polygon { fill: var(--pikmin-blue); }
+svg.blueprint [data-color="grey"] polygon { fill: #7f8c84; }
+svg.blueprint [data-color="yellow"] .abbr { fill: #2a2a2a; }
+svg.blueprint .node { cursor: pointer; }
+/* 未解鎖：灰色剪影，不可點 */
+svg.blueprint .node.locked polygon,
+svg.blueprint .ghost-pod.locked polygon { fill: var(--bp-locked); stroke: #46524a; }
+svg.blueprint .node.locked .abbr,
+svg.blueprint .ghost-pod.locked .abbr { fill: #8e9a90; }
+svg.blueprint .locked image { opacity: 0.25; filter: grayscale(1); }
+svg.blueprint .ghost-pod { opacity: 0.6; }
+/* 連線：own 實線、ref 虛線 */
+svg.blueprint .edge { stroke: var(--bp-line); stroke-width: 2; fill: none; }
+svg.blueprint .edge.ref { stroke-dasharray: 6 5; }
+svg.blueprint .edge.locked { stroke: var(--bp-locked); }
+svg.blueprint marker path { fill: var(--bp-line); }
+svg.blueprint marker.arrow-focus path { fill: var(--bp-focus); }
+svg.blueprint marker.arrow-locked path { fill: var(--bp-locked); }
+/* 本關高亮 */
+svg.blueprint .node.focus polygon { stroke: var(--bp-focus); stroke-width: 4; }
+svg.blueprint .edge.focus { stroke: var(--bp-focus); stroke-width: 3.5; }
+svg.blueprint.mini .edge { stroke-width: 3; }
+/* 連線題：玩家畫的線（實線、強調色）；提交後多的線標紅、少的線淡虛線提示 */
+svg.blueprint .edge.user { stroke: var(--bp-focus); stroke-width: 4; stroke-dasharray: none; }
+svg.blueprint .edge.user.wrong { stroke: #ff5a4f; }
+svg.blueprint .edge.user.missing { stroke: var(--bp-line); stroke-width: 2; stroke-dasharray: 4 6; opacity: 0.45; }
+svg.blueprint marker.user-arrow-ok path { fill: var(--bp-focus); }
+svg.blueprint marker.user-arrow-wrong path { fill: #ff5a4f; }
+
+/* ===== 遊戲畫面（game.js） ===== */
+h1, h2, h3 { margin: 0; line-height: 1.3; }
+h1 { font-size: 24px; }
+h2 { font-size: 20px; }
+p { margin: 8px 0; }
+pre {
+  margin: 8px 0; padding: 10px 12px; overflow-x: auto;
+  background: #0f1a12; border-radius: 8px;
+  font: 13px/1.6 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; white-space: pre;
+}
+code.real {
+  display: block; margin: 8px 0 16px; padding: 10px 12px; overflow-x: auto; white-space: nowrap;
+  background: #0f1a12; border-radius: 8px; color: var(--pikmin-yellow);
+  font: 14px ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+.dim, .hint, .note { color: var(--text-dim); }
+.hint { font-size: 14px; }
+.row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.btn-ghost { background: transparent; border: 1px solid var(--text-dim); color: var(--text); }
+.btn-wide { width: 100%; }
+.sprite { display: inline-block; vertical-align: middle; }
+.sprite.off { opacity: 0.25; filter: grayscale(1); }
+.sprite-wrap { display: inline-block; line-height: 0; }
+[data-sprite] { display: inline-block; }
+
+/* home */
+.home-head { text-align: center; padding: 16px 48px 8px 0; }
+.home-head h1 { font-size: 22px; }
+.home-head .stats { margin-right: -48px; }
+.stats { display: flex; justify-content: center; gap: 16px; color: var(--text-dim); }
+.level-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.level-item {
+  width: 100%; min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  background: var(--bg-card); color: var(--text); border: 0; border-radius: 10px; font: inherit; text-align: left; cursor: pointer;
+}
+.level-item.locked { opacity: 0.45; cursor: not-allowed; }
+.lv-dot { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--bp-locked); }
+.lv-dot[data-color="red"] { background: var(--pikmin-red); }
+.lv-dot[data-color="yellow"] { background: var(--pikmin-yellow); }
+.lv-dot[data-color="blue"] { background: var(--pikmin-blue); }
+.lv-name { flex: 1; }
+.lv-stars { display: flex; align-items: center; gap: 4px; color: var(--pikmin-yellow); white-space: nowrap; }
+.note { text-align: center; font-size: 14px; }
+.area { margin-top: 16px; }
+.area-title { font-size: 16px; color: var(--pikmin-yellow); margin: 0 0 4px; }
+.area .level-list { margin-top: 6px; }
+.level-item.planned .lv-stars { color: var(--text-dim); font-size: 14px; }
+
+/* level */
+.level-head {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 12px; min-height: 100px; padding: 4px 6px;
+  border-radius: 10px; background: var(--bg-card) center / cover no-repeat; image-rendering: pixelated;
+}
+.level-head[data-area="1"] { background-image: var(--bg-1); }
+.level-head[data-area="2"] { background-image: var(--bg-2); }
+.level-head[data-area="3"] { background-image: var(--bg-3); }
+.level-head[data-area="4"] { background-image: var(--bg-4); }
+.level-head[data-area="5"] { background-image: var(--bg-5); }
+.level-head > div { flex: 1; min-width: 0; padding: 4px 8px; border-radius: 8px; background: rgba(15, 26, 18, 0.72); }
+.level-head > .btn { align-self: flex-end; background: rgba(15, 26, 18, 0.72); }
+.level-head p { margin: 0; font-size: 13px; }
+.level-head h2 { font-size: 18px; }
+.mini-bp { flex: none; width: 60px; height: 92px; padding: 2px; background: rgba(15, 26, 18, 0.85); border: 0; border-radius: 8px; cursor: pointer; }
+.mini-bp svg.blueprint { width: 100%; height: 100%; }
+.mini-bp svg .node { pointer-events: none; }
+.card, .task { background: var(--bg-card); border-radius: 12px; padding: 14px; }
+.card .btn { margin-top: 8px; width: 100%; }
+.prompt { font-weight: 600; margin-top: 0; }
+pre.fill { line-height: 3.2; }
+.slot {
+  min-height: 44px; min-width: 56px; padding: 0 8px; margin: 2px;
+  background: #33493a; color: var(--text); border: 2px dashed var(--text-dim); border-radius: 6px;
+  font: inherit; cursor: pointer; vertical-align: middle;
+}
+.slot.selected { border: 2px solid var(--bp-focus); background: #4a5a2e; }
+.slot.wrong { border-color: var(--pikmin-red); background: #5a2a26; }
+.chips, .options, .order-items { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.chip, .option, .order-item {
+  min-height: 44px; padding: 8px 12px; border: 2px solid transparent; border-radius: 8px;
+  background: #33493a; color: var(--text); font: inherit; cursor: pointer; text-align: left;
+}
+.options, .order-items { flex-direction: column; }
+.option.picked, .order-item.picked { border-color: var(--bp-focus); }
+.order-item b { color: var(--bp-focus); }
+.sequence { margin: 8px 0; padding-left: 24px; }
+.sequence li.wrong { color: #ff8a80; }
+.sequence li.hint { list-style: none; margin-left: -24px; }
+.connect-bp { background: #0f1a12; border-radius: 8px; }
+.connect-bp svg.blueprint { max-height: 300px; }
+svg.blueprint .node.dim { opacity: 0.3; }
+svg.blueprint .node.picked polygon { stroke: #fff; stroke-width: 6; }
+.edges { margin: 4px 0 8px; padding-left: 20px; }
+.feedback { display: flex; gap: 10px; align-items: center; margin-top: 12px; padding: 10px; border-radius: 8px; background: #3a2422; }
+.feedback p { margin: 2px 0; }
+.feedback > div { min-width: 0; overflow-wrap: anywhere; } /* 長的 dotted 欄位名（如 env[].valueFrom.configMapKeyRef）要能斷行，避免 360px 橫向溢出 */
+.feedback.ok { background: #1f4a2c; border: 2px solid #5fbf6a; }
+.feedback .fb-title { font-weight: 700; color: #a6f0ae; }
+.feedback .fb-hint { color: #ffe680; }
+.task-body { border: 0; padding: 0; margin: 0; min-width: 0; }
+.task-body.locked button, .task-body.locked .connect-bp { opacity: 0.7; cursor: default; }
+.task-body.locked .connect-bp { pointer-events: none; }
+.btn-go { background: #3f9b4b; }
+
+/* 配對題：上方項目、下方桶 */
+.match-items { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.match-item {
+  min-height: 44px; padding: 6px 12px; border: 2px solid transparent; border-radius: 8px;
+  background: #33493a; color: var(--text); font: inherit; cursor: pointer; text-align: left;
+}
+.match-item .tag { display: block; font-size: 12px; color: var(--pikmin-yellow); }
+.match-item.assigned { background: #2b3d30; }
+.match-item.selected { border-color: var(--bp-focus); background: #4a5a2e; }
+.match-item.wrong { border-color: var(--pikmin-red); background: #5a2a26; }
+.match-buckets { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 8px 0; }
+.bucket {
+  min-height: 88px; padding: 8px; border: 2px dashed var(--text-dim); border-radius: 10px;
+  background: #1f3024; color: var(--text); font: inherit; cursor: pointer; text-align: left; display: flex; flex-direction: column; align-items: flex-start;
+}
+.bucket.ready { border-color: var(--bp-focus); border-style: solid; }
+.bucket .bucket-list { display: block; margin: 4px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-dim); }
+
+.bucket .bucket-list > span { display: block; }
+
+/* 拉桿題 */
+.slider { margin: 8px 0; }
+.slider-label { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
+.slider-value { font-size: 22px; color: var(--pikmin-yellow); }
+.slider.wrong .slider-value { color: #ff8a80; }
+.slider-input { display: block; width: 100%; height: 44px; margin: 4px 0; -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; }
+.slider-input::-webkit-slider-runnable-track { height: 10px; background: #0f1a12; border-radius: 5px; }
+.slider-input::-moz-range-track { height: 10px; background: #0f1a12; border-radius: 5px; }
+.slider-input::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 36px; height: 36px; margin-top: -13px; border-radius: 50%;
+  background: var(--pikmin-yellow); border: 3px solid #fff;
+}
+.slider-input::-moz-range-thumb { width: 30px; height: 30px; border-radius: 50%; background: var(--pikmin-yellow); border: 3px solid #fff; }
+.slider-input:disabled { opacity: 0.6; cursor: default; }
+.slider-range { display: flex; justify-content: space-between; font-size: 13px; }
+.slider-scene { display: flex; align-items: flex-end; gap: 8px; min-height: 96px; margin-top: 8px; padding: 8px; background: #1f3024; border-radius: 8px; }
+.slider-scene .crowd { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px; flex: 1; }
+.slider-scene .more { color: var(--pikmin-yellow); font-size: 18px; margin-left: 4px; }
+.slider-scene.scene-bar { align-items: center; min-height: 0; }
+.slider-scene .bar { display: block; width: 100%; height: 16px; background: #0f1a12; border-radius: 8px; overflow: hidden; }
+.slider-scene .bar span { display: block; height: 100%; background: var(--pikmin-yellow); }
+
+/* 總關：已部署 manifest（可捲動，不撐破版面） */
+.manifest { margin-top: 12px; background: var(--bg-card); border-radius: 12px; padding: 10px 14px; }
+.manifest h3 { font-size: 15px; }
+.manifest-yaml { max-height: 220px; overflow: auto; }
+.submit-bar { margin-top: 12px; }
+
+/* result */
+.result { text-align: center; padding-top: 16px; }
+.part { margin: 16px 0 8px; }
+.flowers { display: flex; justify-content: center; gap: 12px; }
+.stars { color: var(--pikmin-yellow); font-size: 22px; letter-spacing: 4px; }
+
+/* ending */
+.ending { text-align: center; padding-top: 24px; }
+.ending .ship { margin: 16px 0 8px; }
+.ending h3 { margin-top: 16px; }
+.next-learn { list-style: none; padding: 0; margin: 8px 0 16px; display: grid; gap: 8px; text-align: left; }
+.next-learn li { background: var(--bg-card); border-radius: 10px; padding: 10px 12px; }
+.next-learn b { display: block; color: var(--pikmin-yellow); }
+
+/* 過場動畫（區域完成／起飛）。舞台固定 328×200，背景用區域像素圖；--to 是皮克敏走到船邊的距離；--walk 是一隻皮克敏去程＋回程的總秒數 */
+.cut { text-align: center; padding-top: 8px; }
+.cut h2 { font-size: 18px; margin: 0 0 8px; }
+.stage { position: relative; height: 200px; border-radius: 10px; overflow: hidden; background: #1a2a1c center / cover no-repeat; --to: 205px; }
+.stage[data-area="1"] { background-image: var(--bg-1); }
+.stage[data-area="2"] { background-image: var(--bg-2); }
+.stage[data-area="3"] { background-image: var(--bg-3); }
+.stage[data-area="4"] { background-image: var(--bg-4); }
+.stage[data-area="5"] { background-image: var(--bg-5); }
+.stage > * { position: absolute; line-height: 0; }
+.st-ship { right: 8px; bottom: 30px; animation: ship-glow 0.6s ease-out var(--n, 1) both; animation-delay: 2s; }
+.st-olimar { right: 130px; bottom: 30px; }
+.st-pikmin { left: -48px; bottom: calc(26px + var(--lane) * 14px); animation: walk-carry var(--walk) linear var(--d) both; z-index: 2; }
+.st-pikmin .st-part { position: absolute; left: 8px; top: -14px; animation: part-drop var(--walk) linear var(--d) both; }
+/* 去程扛零件 → 到船邊放下 → 轉身走回 --home 列隊、面向太空船（arms up 當作歡呼） */
+@keyframes walk-carry {
+  0% { transform: translateX(0); }
+  42% { transform: translateX(var(--to)); }
+  50% { transform: translateX(var(--to)) scaleX(-1); }
+  92% { transform: translateX(var(--home)) scaleX(-1); }
+  100% { transform: translateX(var(--home)) scaleX(1); }
+}
+@keyframes part-drop { 0%, 40% { opacity: 1; transform: translateY(0); } 46% { opacity: 1; transform: translate(40px, -30px); } 48%, 100% { opacity: 0; } }
+@keyframes ship-glow { 0% { filter: brightness(1); } 30% { filter: brightness(2) drop-shadow(0 0 8px #ffe08a); } 100% { filter: brightness(1); } }
+.st-parts { list-style: none; padding: 0; margin: 8px 0 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; text-align: left; }
+.st-parts li { display: flex; align-items: center; gap: 8px; background: var(--bg-card); border-radius: 8px; padding: 6px 10px; font-size: 14px; animation: fade-in 0.4s ease-out var(--d) both; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.stage-row { justify-content: center; }
+
+/* 起飛：0–3s 扛零件 → 3–5s 船換成完整版並發光 → 5–5.5s 歐利馬上船 → 5.5–8.5s 噴火升空、天色轉夜 → 8.5s 標題 */
+.stage-launch .st-ship { animation: none; }
+.stage-launch .st-broken { animation: fade-out 0.5s ease-in 3s both; }
+.st-rocket { right: 8px; bottom: 30px; animation: ship-fly 3s cubic-bezier(0.5, 0, 1, 0.6) 5.5s both; }
+.st-rocket .st-fixed { position: static; animation: ship-fix 2s ease-out 3s both; }
+.st-flame { position: absolute; left: 44px; bottom: -22px; width: 40px; height: 26px; border-radius: 0 0 20px 20px;
+  background: linear-gradient(#fff3b0, #ffb13b 40%, #e8453c 80%, transparent); opacity: 0;
+  animation: flame 0.12s linear 5.5s 25 alternate forwards; } /* forwards：點火前維持 opacity 0 */
+.st-night { inset: 0; background: radial-gradient(1px 1px at 20% 30%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 70% 20%, #fff 50%, transparent 51%),
+  radial-gradient(1.5px 1.5px at 45% 55%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 85% 60%, #fff 50%, transparent 51%),
+  radial-gradient(1px 1px at 10% 70%, #fff 50%, transparent 51%), #0b1026; opacity: 0; animation: night 3s ease-in 5s both; z-index: 1; }
+.stage-launch .st-rocket, .stage-launch .st-broken, .stage-launch .st-olimar, .stage-launch .st-pikmin { z-index: 2; }
+.st-board { animation: olimar-board 0.6s ease-in 5s both; }
+.st-title { left: 0; right: 0; top: 40%; margin: 0; font-size: 28px; font-weight: 700; color: #ffe08a; text-shadow: 0 2px 0 #000; line-height: 1;
+  opacity: 0; animation: fade-in 0.6s ease-out 8.5s both; z-index: 3; }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes ship-fix { 0% { opacity: 0; filter: brightness(1); } 25% { opacity: 1; filter: brightness(2.2) drop-shadow(0 0 10px #ffe08a); } 100% { opacity: 1; filter: brightness(1); } }
+@keyframes ship-fly { 0% { transform: translateY(0); } 15% { transform: translateY(2px); } 100% { transform: translateY(-320px); } }
+@keyframes flame { from { opacity: 0.9; transform: scaleY(0.7); } to { opacity: 1; transform: scaleY(1.2); } }
+@keyframes night { to { opacity: 0.85; } }
+@keyframes olimar-board { 0% { transform: translateX(0); opacity: 1; } 100% { transform: translate(90px, -30px); opacity: 0; } }
+
+/* 跳過（或系統設定減少動態）：所有動畫瞬間跳到最後一幀 */
+.stage.skip, .stage.skip * { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+.skip ~ .st-parts li { animation-duration: 0.01s !important; animation-delay: 0s !important; }
+@media (prefers-reduced-motion: reduce) {
+  .stage, .stage *, .st-parts li { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+}
+
+/* blueprint 覆蓋層 */
+.bp-screen h2 { font-size: 18px; }
+.bp-full { margin-top: 8px; background: #0f1a12; border-radius: 8px; overflow: hidden; }
+.bp-full svg.blueprint { height: 62dvh; }
+.drawer {
+  position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 10;
+  width: 360px; max-width: 100%; max-height: 60dvh; overflow-y: auto;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  background: var(--bg-card); border-radius: 16px 16px 0 0; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.5);
+}
+
+/* 右上角的皮克敏（作答時不顯示） */
+.buddy {
+  position: fixed; top: calc(8px + env(safe-area-inset-top)); z-index: 5; pointer-events: none;
+  right: max(8px, calc(50% - 172px));
+}
+
+/* 故事介紹頁 */
+.intro { display: grid; gap: 12px; padding-top: 8px; }
+.intro > h2 { text-align: center; font-size: 22px; margin: 4px 0; }
+.intro-card h3 { margin: 0 0 8px; color: var(--pikmin-yellow); }
+.intro-card p { margin: 8px 0 0; }
+.intro-art { display: flex; align-items: flex-end; justify-content: center; gap: 8px; flex-wrap: wrap; min-height: 48px; }
+.intro-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+.intro-table th, .intro-table td { padding: 6px 4px; border-top: 1px solid rgba(255, 255, 255, 0.12); text-align: left; vertical-align: middle; }
+.intro-table thead th { color: var(--text-dim); font-weight: normal; border-top: 0; }
+.intro-table tbody th { white-space: nowrap; font-weight: bold; }
+.intro-icon { display: inline-block; width: 52px; text-align: center; vertical-align: middle; margin-right: 4px; }
+
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+window.ASSETS = {"sprites": {"manifest": {"pikmin_red": {"w": 24, "h": 24, "fps": 6, "states": {"idle": {"x": 0, "y": 0, "frames": 2}, "walk": {"x": 48, "y": 0, "frames": 2}, "carry": {"x": 96, "y": 0, "frames": 2}, "pluck": {"x": 144, "y": 0, "frames": 3}}}, "pikmin_yellow": {"w": 24, "h": 24, "fps": 6, "states": {"idle": {"x": 0, "y": 24, "frames": 2}, "walk": {"x": 48, "y": 24, "frames": 2}, "carry": {"x": 96, "y": 24, "frames": 2}, "pluck": {"x": 144, "y": 24, "frames": 3}}}, "pikmin_blue": {"w": 24, "h": 24, "fps": 6, "states": {"idle": {"x": 0, "y": 48, "frames": 2}, "walk": {"x": 48, "y": 48, "frames": 2}, "carry": {"x": 96, "y": 48, "frames": 2}, "pluck": {"x": 144, "y": 48, "frames": 3}}}, "olimar": {"w": 24, "h": 32, "fps": 4, "states": {"idle": {"x": 216, "y": 0, "frames": 2}, "whistle": {"x": 264, "y": 0, "frames": 2}}}, "bulborb": {"w": 40, "h": 32, "fps": 4, "states": {"idle": {"x": 312, "y": 0, "frames": 2}, "bite": {"x": 392, "y": 0, "frames": 2}}}, "onion_red": {"w": 48, "h": 48, "fps": 4, "states": {"idle": {"x": 0, "y": 72, "frames": 1}}}, "onion_yellow": {"w": 48, "h": 48, "fps": 4, "states": {"idle": {"x": 48, "y": 72, "frames": 1}}}, "onion_blue": {"w": 48, "h": 48, "fps": 4, "states": {"idle": {"x": 96, "y": 72, "frames": 1}}}, "ship": {"w": 64, "h": 48, "fps": 4, "states": {"broken": {"x": 144, "y": 72, "frames": 1}, "complete": {"x": 208, "y": 72, "frames": 1}}}, "flower_leaf": {"w": 12, "h": 12, "fps": 4, "states": {"idle": {"x": 272, "y": 72, "frames": 1}}}, "flower_bud": {"w": 12, "h": 12, "fps": 4, "states": {"idle": {"x": 284, "y": 72, "frames": 1}}}, "flower_bloom": {"w": 12, "h": 12, "fps": 4, "states": {"idle": {"x": 296, "y": 72, "frames": 1}}}, "blueprint": {"w": 16, "h": 16, "fps": 4, "states": {"idle": {"x": 320, "y": 72, "frames": 1}}}, "sunset": {"w": 16, "h": 16, "fps": 4, "states": {"idle": {"x": 336, "y": 72, "frames": 1}}}, "ship_part": {"w": 16, "h": 16, "fps": 4, "states": {"idle": {"x": 0, "y": 120, "frames": 30}}}}, "dataUri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAACICAYAAACRBFNmAAAZJklEQVR42u2dXchux1XHe+etR0s9eFMpB/sFORJQa05KW2huDhUvKlhOlVwYhDSQCBYL701CoAd6UAQTkEaNRQ0HFKGi9qLQj4smzUV7o1AaFROoxPSmasNpIQpvu186b+fMO9+z1uyZ2b8/LJ6cJ3uvWXs/8+7/f9asmf2mNwEAoviZ977l9De/dP30z1/647PP7d8a7fzsm3/yVPM68A8AaHoQEj/+jyoAjGncpzvPXTk1Jun39HufffFHn6fG7O+JX05k9BAoxAd2fQhqkoS2b8348b9+/7968i6V+7M9+GwClX4Qbv5sAtXwP3P8po2zdn4I8989zm1pI7edlnNXuX8IFAFy0EyBahKQdvz4Pwbe90e/qHZfyADsF78hHxc5D/yWc0vi++Z77vNaqp2Wc1e5fzMJlKEFgFYKtBfBaceP/zVh/ug3AaD5ADh5/Kbqfcd/PgHlEFHLuaXx1ZB4y7mr3L9ZBMoUIkArBdqDgDTjx//a5P/dTz99wSQfTsY2gpNO0eK/7AF/6dKlMyslMPe8owqAUe/fyAKFFGgnAtKMH/9rkv9rD9zvFQDb963ziZt9/Tv/H7QWosP/WgRmCx/XNM5dVQCMFh8p0A4EpB0//sfJUkmTf8pq7lWK2HxEh385/5Jp3l41AMSHAFgyBapNQD1SuPgfg/wlp4+MADCwSd/+roXcNkiTHP7bnkEzrQIgvjUE1CFToD0ISDt+/I9F/lJFpPbo36h/WwCYkUBNFsAQnE1uN6697YK1Eij+6353MzdeY5KV9cR3LAE1LPlrpEB7EJB2/PgfTwBIFpFq3B/f6NZHbrUkh/8f+zfLBUse8IaE/vtjv1NlLvlJkxfxrS2ghhQA0inQ3gSnHT/+xxEBkkWk2gIgNrqVINBR/ceIWdp/SgTYD3bbDHKJy8BXZS9RKEp8xxAoQ47+pVOgPQhIO37815O0Zr+VLiLdrvvZq+8MWmtx2/++8KdJayHo0fznELKk/1B7IeKyySuXxFyEltvVpJyJr00IzCJQDjcF0FNgzJZCNzURJf5Laia0/afS9Fpb6WoWkUqQf4zgtv7uEpv5ToKgR/JfkgFo9e9rK7YznksQrd/XrLsnvvua9y2YRaAcugYA/3G/Jf5L2tH2HyN/jZ0ee6yS0Fr+ZxPaK09+7Nw0RuhH819L/ilSyyWr2o17iK9NBMwgUKYSAZIp0J4ErR2/ln+bcHP8twgADf8xASC902OvVRJuX225JyGS8xFc6zI6/MeJoYSQSgksdqwvVuJri28WgbKMCJAqztAk6FAbkvPahgw0xFGMpFvIWdt/SASMXqS3hwBwSc5Hbi0Eiv8wMexFYC5REF9bfLMIlKWmAiQJVIv8Q/FLEVssnS7le6VlgJJFer1WMfhEkkT19B+8+OoF24jN932NwMO/rAAoSQXvQbDEN7ZAmZr8JUdAPQWGdvw9/Nsjcdu/1D7omv7ddqSK9HqvYjACwP6Uuic+QrOJrXUv/b39v/rv/9hUwS3hvyU1rGU5BEZ8bfGNIlAQAAP6lyY3LYHkE0kaW2Vq+d983bpx7wWTFAE+/5LX4vMvJbw2AjO2kZr971ohNpL/GgEg6X9E8nKrx4mvTQSMLlCmFwHSKVAfQbv+JbMAPv+adRLaS9F6xC9NmCk7in+X1HKtZA59NP+la8yl/dsE0Vrk1VpklhrBEl9ZfDMIlCVEgHQK1EfQ9qcGgWrEj/84eV6/53LQakh0dv8xgtseGpoEvZd/KQFQ67+UwFq2iu1BsKPHt9mNN7+lyPYQKFKxpeJDAOzs3yc0tOLXfpnF6PGHRsgx4mwh6Nn8IwD2FQA5hNqaMs/xUzLHPnp8hkw3mM+W/84h3RoBIBXf4QSAucn252z+3XZm8Ttj/EwBMAUw0hSA8fv6qy9esND3EhZrc5X4Nisd7edaLO4SgacV36H2AwDgqJDcyXB7MHz5V95dRHDb8SUEPZr/UgGg5V+TTEtId8X49iL/GQTKUg9C4sf/UQWA1E6GdoX7yeM3o9ZSpT+Kf+37U+p7RHJdLT4pMi2JLxRbTwGwNPlrvcylBwFpx4//9UWA5E6G5oH1T7dPgiaxVBL/YYHRk1hr3rZHfOXx9cgEHHLkr/Uylx4EpB0//o8BjdcNQ9D7+t/sG1/5MxWT2DGS+OozSFJZCmkBdfgU6F4Epx0//teE1uuGNz+PXL/n3Hz/xr+ef9PGs2/7+buslrBcP8S3b3yjC6jDp0B7EpBm/Phfm/zfePmJCyb18ISgxxMAtevsNQjWJrJW6yUARo9vJAF16BRobwLSjB//a5L/necvewXA9r3kTpX2MliNrarxn0+we/vRzmQd7f5JCajRf9/pUqC9CEg7fvyPk6WSJv+Usd4XALA0+WulQHsQkHb8+B+H/CWnj4wAMLBJ3/4OAQAAWJb8e6RANedYNePH/1jkL1VEao/+zeuGbQFgXjdMFgAAsDT5a6ZANQlIO378jycAJItImQIAABxeAGilQHsRnHb8+B9HBEgWkSIAAACHH/1rpUA1CUg7fvzXk7Rmv9XYqOf2zbBB/gCA5UWA9Aiop8CYLYVuaiJK/JfUTGj7j5G/1h4P2kWkkD8AAAHAHHcXAWDOy/Vf0o62/xj5a+z02GOVBKl/AMAhRYBWCrRXkaFmClfDv024Of5bBICG/5gAkN7psdcqCbevStwTAACYVgRILdPTnmP1tSH58DZkoCGOYiTdQs7a/kMiYLYiPQQAAODwAkAzBao9x+qLX+oBHkunS/leaRmgZJFer1UMPpF0uK1AAQDHJX/NEZCmwNCOv4d/eyRu+5cgIW3/bjtSRXq9VzEYAWB/8nQAACAAJvUvTW6aKWKff80sj3QV/a0b914wSRHg8y95LT7/PB0AAIcQAVopUJsoXf/Sb1vTXMKlnSLeI35pwkzZkfwDAMBUIkArBWoTtP2pQaBaKVz8h8nz+j2Xg1ZDorP7BwAABEBH/z6hoRW/1vzwLPGHRsgx4mwh6Nn8AwDAlCLA/pzNv9vOLH5njJ8pAAAAAABMD82dDAEAYJoHIfHj/6gCQHonQwAAmOohqPnw0/atGT/+1+//kjsZAgDAVOSvmQLVJCDt+PF/DEi/bhgAAKYRAFop0F4Epx0//teE5uuGAQBgChGglQLtQUDaKVz8r0v+T33+jQuGCAAAHAqaKdAeBKSdwsX/euR/7cnveQXA9j0iAABwiAdhjxSoFgFpx4//MSApHg35pwwRAABYmvy1U6CaBKQdP/7HIX/J6SMjAAxs0re/QwAAAJYlf+0UqCYBaceP/7HIX6qI1B79m9cN2wLAvG6YLAAAYGny10yBahKQdvz4H08ASBaRMgUAADi8ANBKgfYiOO348T+OCJAsIkUAAAAOP/rXSoFqEpB2/PivJ2nNfitdRLpd9zs+cjtokD8AYHkRID0C6ikwZkuhm5qIEv8lNRPa/mPkr7XHg3YRKeQPAEAAMMfdRQCY83L9l7Sj7T9G/ho7PfZYJUHqHwBwSBGglQLtVWSomcLV8G8Tbo7/FgGg4T8mAKR3euy1SsLtqxL3BAAAphUBUsv0tOdYfW1IPrwNGWiIoxhJt5Cztv+QCJitSA8BAAA4vADQTIFqz7H64pd6gMfS6VK+V1oGKFmk12sVg08k8UIgAMBhyF9zBKQpMLTj7+HfHonb/iVISNu/245UkV7vVQxGANifPB0AAAiASf1Lk5tmitjnXzPLI11Ff+vGvRdMUgT4/Etei88/TwcAwCFEgFYK1CZK179kFsDnX/oeaaaI94hfmjBTdiT/AAAwlQjQSoHaBG1/ahCoVgoX/2HyvH7P5aDVkOjs/gEAAAHQ0b9PaGjFrzU/PEv8oRFyjDhbCHo2/wAAMKUIsD9n8++2M4vfGeNnCgAAAA4qFGJG/MQ/Mx599NEXN+NOyGDbF8JYzvGP3Dg5W+GxfUrF8FO/8OhpjW3nfvR9t05bjB4AliL9//v2/0RtRDIifoAAkCX13OO+/8JL5xY7byN8Q/4G5rtW8r/yG8+f27WPvxL8t/v/tnMf/uCTTUZvAdOTf4hsXnvg/jOLkdHI8d95/vKZzRq/WQo3cvwIgPXIP3e751wB4BK/ixYR0CoAPnH9pMnoMQABgABAAED8y5B/zkufXPIPiQCX/M3f5GYSIqBVAHzy136vyeg1YAkR8F//8EKRjZZCJ36QIn9EQJ4AyHnpU64AcEWATwC0ZgA2YvfZv3379MxC/38796lff6TJ6DVgGRHg2rb1q73968jzz8QPEAAyIiD3pU/bMd/61N+eW84UgIYAcEf8hvjdf/syAH9547ebjB4DloUhIOIn/lVEAHcir99JZgx61gAY4vel/d3/t5372Qc/esFOX7nlNd+x9BaAACD+w8R/9AzEEa6/pM9tpL8dn8oY2CJgO16C/FMCwM4EhATAFx/68F0WIn9j7vGwBFjyARdKQRP/cePf2j+5/v4zG/1eaqT9t2v+5nvuO7OVRcDW57YRfYkAyFk5YJb9meMl9gJwawBic/7u/9vO/drDH7rLTv/+WtTc42EMsBTxf/fTT0dt9Dn0N15+Imqjx//U59+I2p7xIwD0BMCd564McT83Yi6dAsjJABgBYI6X2giotQbgXx/74F2WEgDu8TAHWIL8U8TvEwIjxZ8ifp8QGCn+FPH7hMCeAqBFBKR2O5QQOdoCoEUE+K715PGbwxR6akwB2CJAWwCEpgB8AuC1j99/l6UEgHs87AEOR/4jiYAa8h9JBNSQ/x4iQJL8DT702BNRa7k+aQEgSf4Gj38jbrNMM+SSvy0CpNqOLQNMTQls516/dX+TwSBgOfIPYTQRECL/EEYTASHyD2FPEeAKgBoRYJPfhu3fmiJA+vptAVAjAtzrTwmAmUTAXkhtBJTKAFz9rXc1Gb8AWG7kXyIA9hIBsZF/iQDYSwTERv4lAqCXCGgVAC75mQzALCKgVQD4rj9HACACEAAAIAAQALsJAB/5lwgAH/mVCIC9RYCP/EsEQOj6cwUAIqBeAKS2AkYAAMhfwHrPR9fO+48gAlrm/fcQAaUCwFfkliL3nGNmEQC+6y8hewRAuQiofR0wAgAgAiYifw0RMFoGYLRiwJAAMCLAtS984XMXLHeUP5MAMCLAtdbRPgIAAKD6QJMWAL1H0NICYI/4JQWAVvw55O8j/FIBkMoAbD5819lD/KTIPwetAsAUTfa+fgDAYsRvXvMrbdpEavzbLxSRtF7xm9f8SptG/DEBECN8Vxi0ZgBc38aeeeZp9d8sJABKICEA7NUTxl76j/8kOwAASD/ItIjfJwQ04tcifp8Q0Ihfi/h9QkBTAGykm2OGoDfLEQAxS/nXEm8+AbCRbqm1CgCfTyMAzH8jBAAAu5K/hgjoSf4aIqAn+UuKACnybxUBuW1KCwEp8m8VASVtIAQAAAgABMBpa8wPPfTguZWQsKQIqGlXQghs5/7JZ/7m3FqIv0UE1LaDEAAA7EL+kiJgD/KXFAF7kL+ECJAQAK0ioLZNt/2RBECJCJBoCxEAAOQ/pQjYk/wlRMCe5N8qArQyAD2t5Nq3t/EZ0xYAvY1sAAAIAAQAAmCIDMCoAuD09c+c2WoCgGwAAAcVAM9efeeu1kqgt2/ua63xv+Mjt3c1KQEQWgqYY7GlhNqWc/2bUE0JgNBSwNENEQAAAuDcto17Sr+rOUdLAGwb95R+V3OOlgDYNu4p/a7mnFEEwOjkn5sBQAAAABAACIBDCoDWVDw1APuZuQbIH4CDCQBqAKgB2FsA7CECTNwjrgLoSfqG+CF/ABABLANkGWCVADAkYn+Xa7Xn5ZhN9r52W67fR6L2dyOYS/auQfwAIALYCIiNgKriNmbPrY8iAmI+pa/fnlcfhfxjgoRRPwDg/EE2U/W/L/6Zqv998c9S/R+K31dgpzWqzyH+UEZC64VIvjcB7kn8oYwExA8A2FUEaL2UZUby30ME9HojYMu0QAvx+6YptF+JHHsdcG/i901TQPwAgKyUZoy8P/DTl6KWIv4er9ONkfcDv/wTUUsRf4/4Y+R96coDUUsRv5Z4iS2zi43IJVL8oeuy/7/2301IALjXr5Hij10/8/wAABEhkCL/kAjoPfoICYEU+YdEwF7xl5J/SAT0EC45a+1dwpawFMH3+N1CAsAWAS4hS1mK4CF/AEDxA80m79oMgOunZ/w2eddmAFw/PeO3ybs2A+D62VMASI/Ge43upQSA9Gic0T0AQJ387RGpa+4I37WQv57kH4vfHeGH4u8pAnykHYrPHeGH4tcWAand/HJH6ysKALcWAAEAAJhKAPQ4TlMA9DhOUwD0OE5bAKxK/rkCAPIHACxB/prH9iB/zWN7kL/msS2xt8zVzywAcq4fAQAAWIL8exyvSf49jtck/x7HS1/b6gKgJ2EjAAAAu5F/z3M0yL/nORrk3/MciVGx1Dp8aX+9rl9qHb60PwAA5F9Fyr3Pkybl3udJk3Lv82pH6VJb8Er76zXql9p7X9ofAADyrybjvc6VIuO9zpUi473OrRmxuisTRvHXKwNw1OsHACAAEAAHFQAAAAAGHZW0ELhvH4AWEZDrI7SOvyb+lp3+QvsIlMTfQuC+fQBaRAAjSgAAOMiIv/blPLF3BUj4yV2TX/tynti7AiT85K7Jr305T+xdARJ+EAEAAHCADEDtqC+285x2LMS/b/wAAAAAAAAAAGbOBuzV9p3nrpzZHjEw8qX/0f/of/Q/+t9hO//Dv/v7Z1Y6dxyzEh/2H0Dvt+2Zay+9B7XXL5W21/jjry0ibJ1++OSH335mR+x/5tpL7wH9T67//dxjD5/ZEfufufbSe0D/m1hAuUHb5Jf7I3716/8ctZx96WvOLX1PesqPTwDkxP7MX/9d1Hw+fO3ViC/bX+wzde3vvvpLXsu9B777UHKuMZv8cn+7lz/3VNRyYqg5V7r/+QRATuxfObkvaqH+57ZXI75G6n++6y7tfzb55f52f/i1r0YtJ4aac6X7n08A5MR+9a+eiVqo/7nt1Yivkfqf77qHFgI2CYXIK0VKtQTYKiDMeam2jaX8xHyVPkRs6yEA7HZCn6HzQh3f94cg/fvbJBQirxQp1RJgq4Aw56XaNpbyE/PV0v96CAC7ndCnZv+r/f1tEgqRV4qUagmwVUCY81JtG0v5iflq6X89BIDdTuhTs/+1/P5DCIDUA1xbANSOoHPJP+WnRQDEiDxHPLnt1nT+ls7rHmvuRY4P+zcw+Itv3W2pex8jf1sEaAqA2hF0Lvmn/LQIgBiR54gnt929+5+5F7n9z8Qd6n+pex8jf1sEaAqA2hF0Lvmn/LQIgBiR54gnt929+5+5F7n9z8Qd6n9DiwCXRGtIsIUAc8g8R3i89dqvRq1EAGyoETC1qbcWAWDajhH3Zj6/bucPZV9ifwSmfRvuH4ARATkkWkOCLQSYQ+Y5wiPV/0oEwIYaAVPb/1oEgGk7Rtyb+fy6/S+UfUn1P5v8Q/0vdu/dUXIpCbYQYA6Z5wiPVP8rEQAbagRMbf9rEQCm7Rhxb+bz6/a/UPYl1f9s8g/1vyEFgDtvm0qnx37Mljng0Dx8TuexBcCD//L6ubUKAFcEaGQwpDMAMQEQum5XJPgs5Mc3+o8JAPfa3HnbVDo9p//VzAGH5uFz+p8tAGL9r1QAuCJAI4MhnQGICYCc/heKPdb/3NF/TAC41+bO26bS6Tn9r2UOOFSDkCMaUv2vVAC4IkAjgyGdAYgJgJz+F4o91v/c0X9MAAwlAmJz/yEyz0lnS8xl12QN9swA1NYAlAiA0MPAzgDELJUB8P3OPhEQEgC+Th8TALG5/xCZ56SzJeaya7IGe2YAamsASgRArP+5JF2TAfD9zj4REBIAqf7nXlts7j9E5jnpbIm57JqswZ4ZgNoagBIBEOt/LknXZAB8v7NPBIQEQKr/HUYAlBLniAJghBqA2MoMqTmwFQVAKXGOKABGqAGIrczQ6H+rCIDW4q8RBMAINQCxlRka/e9wAiCWtq+ZAlgpA1BbxChVA1CyEkMqA9A6BVAqAGJp+5opgJUyALVFjFI1ACUrMaQyAK1TAKUCIJa2r5kCWCkDUFvEKFUDULISQyoD0DoFMKUAyJ2/LkmD75UB2HsVgGQNQOlSTAkFXCMA7GvPEQCtlfQ1hXy9BMDeqwAkawBKl2JK9b9SAWBfe44AaK2krynk6yUA9l4FIFkDULoUU6r/lQoA+9pzBMCwqwBalwGOkAFoFQASqxikagB6ZQBCfzw+4s9ZBlgy+ncJt2UZ4AgZgFYBILGKQaoGoFcGINT/fMSfswywZPTvEm7LMsARMgCtAkBiFYNUDUCvDECo//mIP2cZ4HSj/1QtQO7cv1QGoGYVQIq4c4h8tBqAmgzAkTcCksoA1KwCSBF3DpGPVgNQkwE48kZAUhmAmlUAKeLOIfLRagBqMgBsBCRQC1C7FbBEBqBmH4CU8sydi9qzBiD3GnLu51G3ApbIANTsAyDZ//aqAci9hpz7edStgCUyADX7AEj2v71qAHKvIed+shWwcEZA4l3yLef2vHmtL/PQjrPHvZj5ZUD0P/qfVP9r3Y+e/kf/m/ptirwKEtD/AP0PgDXxA7VqW/QtJvEyAAAAAElFTkSuQmCC"}, "backgrounds": {"bg_1": "data:image/png;base64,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", "bg_2": "data:image/png;base64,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", "bg_3": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAWgAAADICAYAAADFjnuPAAAGNElEQVR42u3dzW0TbRRA4VSRHUggdkRBYgcoChsaYEkJKQGJVqglhVAAXRjF0iw88gj/vnN/nk86i5NYwLy+c/L5xoGbV1/uNwCAeNw4BAAQaACAQAOAQAMABBoABBoAINAAgMVA3/34unlh+gDnnPMYLtCccx410F5GAIAdNADADppzzu2gOeec20EDgB00AMAOmnPOuR0055zbQQMA7KABwA6ac865HTTnnPPdFYeD4ZzzWC7QnHMeNdAOgnPO7aA555zbQXPOuR0055xzO2jOObeD5pxzbgfNOefcDppzzu2gOeec20FzzrkdNOeccztozjnnuztoAEAsBBoAogbaSwrOObeD5pxzbgcNAHbQAAA7aM45t4PmnHNuBw0AsIMGAIEGAAg0AAg0AECgAQACDQACDQAQaAAQaACAQAOAQAMABBoAINAAINAAAIEGgPqBfvz5ffPC9AHOOecxXKA55zxqoL2MAAA7aACAHTTnnNtBc845t4MGADtoAIAdNOeccztozjm3gwYA2EEDgB0055xzO2jOOee7Kw4HwznnsVygOec8aqAdBOec20Fzzjm3g+accztozjnndtCcc24HzTnn3A6ac865HTTnnNtBc845t4PmnHM7aM4553bQnHPOd3fQAIBYCDQARA20lxScc24HzTnn3A4aAOygAQB20JxzbgfNOefcDhoAYAcNAAINABBoABBoAIBAAwD2B/rdtw9XwWEDgEADQI1AXyvIAg4AAg0AAi3cAHA8p/ZPoAFAoIUbyBoK9+c65ynQgEC7PwXaYABVAtzlvl37XAQaEGj3rUDH4On305bpCcjm3a+fX3YeEBuBFmgu0BDo3i+5vOREx9UFBFqgBVqgIdDAPOBWDtdxMwaBhkALNAQaVkKwwoBAQ6AFGgINeFufFQYEGgIt0BBowCrECgMCDYEWaECgYQVihQGBBgRaoCHQEG5/aRHm3H58exYCDQg0BFqgDWbewYwabrNWa+6j3xcCbVAFWqAFWqCRaTCjDeqpf27f3DPvme8DgTawAi3Q5j1qoLO+1DWgNQa22xca5J730XMk0AZWoGHeswQ6y0A/f3q/w/Tf/OMG9DwOPefoN1T3YI+agyoBPnbuBVqgBVqgBVqgY760nR/MoQeYLdjRBvPUcxbs3PPTbQ6i9kWgBVqgBVqgqwU62gEeijCPOeesgc4aanMQ83oFWqDdmAJtDgRaoDu8jUigcwTbHOS6XoEWaDemQJsDgfYSpPIb8AU6ZrDNQa3rFWiBdmMKtDkQ6NgHuvaNlz1EgrxOqM1B7+sVaIF2Ywq0ORDo6/L3z/NeugbDOecMtzlwvfsQaDhngTYHAm1gnDPMgesVaOFwzjAHAu0A3ZjOxhwItEAbGOcMcyDQDhDOGeZAoA2Mc4Y5cL3/D/Tjr89blh4Y9fPTgU2fXzrArNcX7fNLg+p8ej7/8/uv2vWv3ReB9nmB9nmBjhro6RMAgFgINAAINABAoAGgQqAf7l5vXpg+MPkSHudxHudxHjfmcQLtcR7ncR4XPdAAgFgINAAI9Bju39xuyfrrV/1zX+r3z3r+3Z//7td76p9HoAVaoAXL9XYL9KgDOvb3uXQoqoQPNZ6HKvOwdB3d5l2gBRoCLdDRAz2/cDc+gO5fWNfuoEADEOjogYaXylYszuPc663yzbkoz69Au8EFyXkItEBDKMZfny8gns8130wg0BBogfZ8CrRwwQ+emEcItBtCoJ0jcH6guw6YGwu+QPe970ddv0C7bsD8Vw20weoxwNF+pN2PAud6fs/99bvetwIt0AINgRZoZH6pJUTCmuncT70/BBoCLdACLdBjA53lJQwwImBZ5tnbHGNfv0ADAu3584MqY360040x5vdb60etu/166P0FQ6AFWqAFGgId+wa49jfd3Lhe8vrmcN/nt82/6i3QEGiBFmiBQaPgeTtczuexepcEGgIt0ALtbXa+AGR+e9ax3xT0jxD7Apzx/o/2TWOBFmiBhkBXDzQAXCpk/lIzgQYg0DkC7YByvg3HN2GAuisXgRZogYZARw+0JwheWsYNhbnu+T+GAg2BFmhzLtBCHfEcRr0k9JdY1ZjPKs9zux9UEWiBFmiBdt9dln/YSHxbe/VsfwAAAABJRU5ErkJggg==", "bg_4": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAWgAAADICAYAAADFjnuPAAAFVklEQVR42u3csVHjUBSFYXdEBxTihJQCCAhcATUQEFICBbgEQkLHQETgRIw9o0Aeezw2SDrvvS/4gx8p2D3vvrOjuzu7WK03HQAgj4UQAEBBAwAUNAAoaACAggYABQ0AUNAAgJMF/frx1e3of8A55zzDFTTnnKcWtM8IALCDBgDYQXPOuR0055xzO2gAsIMGANhBc845t4PmnHM7aACAHTQA2EFzzjm3g+accz5ccQiGc86zXEFzznlqQQuCc87toDnnnNtBc865HTTnnHM7aM45t4PmnHNuB80559wOmnPO7aA555zbQXPOuR0055xzO2jOOefDHTQAIAsFDQCpBe2TgnPO7aA555zbQQOAHTQAwA6ac87toDnnnNtBAwDsoAFAQQMAFDQAKGgAgIIGAChoAFDQAAAFDQAKGgCgoAFAQQMAFDQAQEEDgIIGAChoAKi/oN+/f7od/Q8455xnuILmnPPUgvYZAQB20AAAO2jOObeD5pxzbgcNAHbQAAA7aM4553bQnHNuBw0AsIMGADtozjnndtCcc86HKw7BcM55litozjlPLWhBcM65HTTnnHM7aM45t4PmnHNuB80553bQnHPO7aA555zbQXPOuR0055xzO2jOObeD5pxzbgfNOed8uIMGAGShoAEgtaB9UnDOuR0055xzO2gAsIMGANhBc865HTTnnHM7aACAHTQAKGgAgIIGAAUNAFDQAIDjBX33/DQKwgYABQ0AdRT0WIWswAFAQQOAglbcAHA51/afggYABa24gVKLwv2cJ08FDSho91NBGwyglgJu5d7OnYuCBhS0e6ugM/jcbvf0B1Cat/775/87D8hGQStorqChoNv+5PLJiRZXF1DQClpBK2goaOCwwK0cxnEzBgUNBa2goaBhJQQrDChoKGgFDQUN+Gd9VhhQ0FDQChoKGrAKscKAgoaCVtCAgoYViBUGFDSgoBU0FDQUt/+0CIfcPtz/CQUNKGgoaAVtMMsdzNTiNmt1zX36vVDQBlVBK2gFraBR0mCmDeq1v25/uWfeS74HCtrAKmgFbd5TC7rUT10DWsfAtvYHDcqe96nnSEEbWAUN815KQRtoA9oS5mmePM2RgnahoKAVdN0FXcqnrYsEc2R+apsfBe2CQUGjtoJ24Vwsc2N+MO4cKWgXDAoaCtrFc6HMjfkxPwpaQUNBQ0G7eC6WuTE3GGt+FLSLBnMDBd3mxZOpeTE3uHauFLSChoKGggYUt0LGJShoQEFDQQMAFDQAKGgAgIIGAAUNAFDQAIDzBb18We459aLnnnvuuefTPlfQnnvuueepBd0/AABkoaABQEEDABQ0ANRQ0DePb92O/ge9n8J73vOe97w3zXsK2nve85730gs6hdV6c5S0X2cpyFOe8iwXBe0CQJ7ybLWgHYA85SlP2ShoFwDylGfbBe0ADLQ85SmbafJU0C6APCHP1IJ2AAZanvKUTWaeCtoFkKc8ZZNa0EI20PKUJzLzVNAugDzlCQXtAOQJecpTQbsA8pQnFLQDMNCQpzwVtAOTpzzlqaAdgIGGPOWpoB2YPOUpT3nOV9AOQJ7ylKdsFLQLAHnKs+2CdgAGWp7ylM00eSpoF0CekGdqQTsAAy1PecomM08F7QLIU56ySS1oIRtoecoTmXkqaBdAnvKEgnYA8oQ85amgXQB5yhMK2gEYaMhTngragclTnvJU0A7AQEOe8lTQDkye8pSnPOcraAcgT3nKUzYK2gWAPOXZdkE7AAMtT3nKZpo8FbQLIE/IM7WgHYCBlqc8ZZOZp4J2AeQpT9mkFrSQDbQ85YnMPBW0CyBPeSI0z1+b8T6UsbYrNwAAAABJRU5ErkJggg==", "bg_5": "data:image/png;base64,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"}};
+</script>
+<script>
+/* data/levels.js */
+// Level = { id: string, order: number, area: 1|2|3|4|5, title: string, color: 'red'|'yellow'|'blue',
+//   partName: string, blueprintFocus: string[],   // 本關高亮的藍圖節點 id
+//   story: string[],                              // 劇情卡，每張 ≤ 80 字
+//   teach: { text: string, yaml?: string }[],     // 教學卡
+//   tasks: Task[],                                // 1~3 題；final 關卡 1~15 題
+//   final?: boolean,                              // 總關：結算畫面按「起飛」進結尾
+//   realWorld: string }                           // 一行真實指令
+// Task = TaskBody & {
+//   explain: string,       // 必填：答對後顯示的說明卡（教學重點），≤ 120 字
+//   hint?: string,         // 選填：答錯時的提示，≤ 80 字，不可直接說出答案
+//   yamlSnippet?: string } // 選填（總關用）：答對後附加到「已部署 manifest」面板，≤ 15 行
+// TaskBody =
+//   { type:'fill', prompt, yaml: string /* 以 ___1___ 標空格 */, chips: string[], answer: string[] /* 依空格序 */ }
+// | { type:'order', prompt, items: string[], answer: number[] /* items 的正確索引順序 */ }
+// | { type:'diagnose', prompt, output?: string /* 模擬 kubectl 輸出；省略＝純小測驗 */, options: string[], answer: number }
+// | { type:'connect', prompt, nodes: string[] /* 藍圖節點 id */, edges: {from,to,kind:'own'|'ref'}[] /* 正解 */,
+//     rules?: Rule[], ctx?: { [path: string]: string } /* rules 比對用的靜態值，例如 {'svc.selector.app':'web'} */ }
+// | { type:'match', prompt, items: string[], buckets: string[] /* ≥ 2 */, answer: number[] /* 每個 item 的桶索引 */ }
+// | { type:'slider', prompt, label: string, min: number, max: number, step: number, unit?: string,
+//     answer: number | { min: number, max: number } /* 數字相等或落在區間（含端點）；須在 min..max 且對齊 step */,
+//     scene?: 'onion' /* 洋蔥旁顯示 value 隻皮克敏 */ | 'bar' /* 長條 */ }
+// Rule = { kind:'equal', a: string, b: string, message: string }   // 例如 selector 與 labels
+const LEVELS = [
+  {
+    id: 'what-is-k8s',
+    order: 1,
+    area: 1,
+    title: '什麼是 Kubernetes',
+    color: 'red',
+    partName: '雷達',
+    blueprintFocus: ['pod'],
+    story: [
+      '歐利馬的太空船撞上一顆陌生星球，零件散落一地。',
+      '他聽說這裡有一群會聽指揮的小生物：皮克敏。要找回雷達，得先懂指揮牠們的規則：Kubernetes。',
+    ],
+    teach: [
+      {
+        text: '映像檔把程式和它需要的檔案打包在一起；容器就是映像檔跑起來的樣子，搬到哪台機器跑都一樣。',
+      },
+      {
+        text: 'Kubernetes 不直接管單一容器，而是管 Pod。Pod 是最小的部署單位，裡面放一個或多個容器。',
+      },
+      {
+        text: 'Node 是實際跑 Pod 的機器，可以是實體機或虛擬機。Control Plane 加上一群 Node，就是一座叢集。',
+      },
+      {
+        text: '你寫下「想要的狀態」，例如要 3 個 Pod。Kubernetes 會一直比對實際狀態，不一樣就自動修正。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'match',
+        prompt: '把每個名詞放到對的定義。',
+        items: ['容器', 'Pod', 'Node', '叢集'],
+        buckets: ['實際跑 Pod 的機器', 'Control Plane 加上一群 Node', '最小部署單位，包一個或多個容器', '打包好的程式與執行環境'],
+        answer: [3, 2, 0, 1],
+        explain: '由小到大：容器裝在 Pod 裡，Pod 跑在 Node 上，Node 加上 Control Plane 組成叢集。Kubernetes 排程的單位是 Pod，不是單一容器。',
+        hint: '想像一層一層包起來：誰裝在誰裡面？',
+      },
+      {
+        type: 'diagnose',
+        prompt: '用 docker run 也能跑容器。為什麼還需要 Kubernetes 這種編排工具？',
+        options: [
+          '它讓單一容器跑得比較快',
+          '它持續維持想要的狀態：容器掛了重建、工作分散到多台機器',
+          '它取代映像檔，程式不用再打包',
+          '它只能在雲端上使用',
+        ],
+        answer: 1,
+        explain: '編排的核心是宣告式：你說要 3 個副本，控制器會持續比對並修正。容器掛了自動重建、機器壞了換地方跑，不用人半夜起床處理。',
+        hint: '想想十台機器、上百個容器時，誰來處理「有東西壞掉」？',
+      },
+    ],
+    realWorld: 'kubectl get nodes',
+  },
+  {
+    id: 'components',
+    order: 2,
+    area: 1,
+    title: '叢集元件',
+    color: 'red',
+    partName: '控制面板',
+    blueprintFocus: ['pod'],
+    story: [
+      '太空船的控制面板亮了起來，上面畫著整座叢集的分工圖。',
+      '指揮中心叫 Control Plane，前線工地叫 Node。歐利馬得先搞懂誰負責什麼。',
+    ],
+    teach: [
+      {
+        text: 'Control Plane 是叢集的大腦。kube-apiserver 是唯一的入口；etcd 存放叢集的所有狀態資料。',
+      },
+      {
+        text: 'kube-scheduler 幫新 Pod 挑 Node；kube-controller-manager 執行各種控制器，把實際狀態拉回想要的狀態。',
+      },
+      {
+        text: '每個 Node 上有 kubelet 照顧 Pod、kube-proxy 維護 Service 的網路規則，容器執行階段用 containerd。',
+      },
+      {
+        text: 'Control Plane 元件不在本遊戲的藍圖裡。藍圖畫的是你部署到叢集裡的物件，例如 Pod。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'match',
+        prompt: '把每個元件放到它工作的位置。',
+        items: ['kubelet', 'etcd', 'kube-proxy', 'kube-scheduler', 'containerd', 'kube-apiserver', 'kube-controller-manager'],
+        buckets: ['Control Plane', 'Node'],
+        answer: [1, 0, 1, 0, 1, 0, 0],
+        explain: 'Control Plane 負責做決定與保存狀態；Node 負責把容器真的跑起來。kubelet 透過 CRI 呼叫 containerd 拉映像檔、啟動容器。',
+        hint: '問自己：這個元件是在「做決定、記帳」，還是「在機器上動手做事」？',
+      },
+      {
+        type: 'diagnose',
+        prompt: '新的皮克敏（Pod）剛建立，還沒決定去哪個 Node。誰幫它挑 Node？',
+        options: ['kube-scheduler', 'kubelet', 'etcd', 'kube-proxy'],
+        answer: 0,
+        explain: 'scheduler 只負責決定：挑好 Node 後透過 kube-apiserver 把結果寫進 Pod 的 nodeName。真正啟動容器的是那個 Node 上的 kubelet。',
+        hint: '分清「做決定」和「動手做」：挑位置屬於哪一種？',
+      },
+      {
+        type: 'diagnose',
+        prompt: '歐利馬用 kubectl 下指令。這個請求第一站送到哪個元件？',
+        options: ['kube-apiserver', 'etcd', 'kube-scheduler', '目標 Node 上的 kubelet'],
+        answer: 0,
+        explain: 'kubectl 只跟 kube-apiserver 溝通。apiserver 驗證請求後把資料存進 etcd；其他元件也都透過 apiserver 讀寫，不直接碰 etcd。',
+        hint: '叢集只有一個正門，所有人都從那裡進出。',
+      },
+    ],
+    realWorld: 'kubectl get pods -n kube-system',
+  },
+  {
+    id: 'kubectl-basics',
+    order: 3,
+    area: 1,
+    title: 'kubectl 與 context',
+    color: 'red',
+    partName: '通訊天線',
+    blueprintFocus: ['pod'],
+    story: [
+      '歐利馬撿到一支遙控器，一按下去皮克敏就有回應。這支遙控器就是 kubectl。',
+      '通訊天線就在前方。遙控器能切換頻道，對不同叢集下指令，按錯頻道可就糟了！',
+    ],
+    teach: [
+      {
+        text: 'kubectl 讀 kubeconfig（預設 ~/.kube/config）找到叢集位址與憑證。一份 kubeconfig 可以放好幾個 context。',
+      },
+      {
+        text: 'context 把叢集、使用者、預設 namespace 綁在一起。kubectl config get-contexts 列出全部，標 * 的是目前使用的。',
+      },
+      {
+        text: '常用動詞：get 列出、describe 看細節與 Events、logs 看容器輸出、apply -f 套用 YAML、delete 刪除。',
+      },
+      {
+        text: '物件分散在不同 namespace。加 -n <namespace> 指定範圍；不加就用 context 設定的預設 namespace。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '切到正式環境 prod-tw，列出 namespace shop 的 Pod。',
+        yaml: '$ kubectl config get-contexts\nCURRENT   NAME       CLUSTER    AUTHINFO   NAMESPACE\n*         kind-dev   kind-dev   kind-dev\n          prod-tw    prod-tw    admin      shop\n\n$ kubectl config ___1___ prod-tw\n$ kubectl get pods -n ___2___',
+        chips: ['use-context', 'set-context', 'get-contexts', 'shop', 'default'],
+        answer: ['use-context', 'shop'],
+        explain: 'use-context 改的是 kubeconfig 的 current-context，之後每個指令都打到 prod-tw。set-context 只修改 context 內容，不會切換。下指令前先確認 context，避免誤動正式環境。',
+        hint: '一個指令是「切換」，一個是「修改」，一個是「列出」。',
+      },
+      {
+        type: 'fill',
+        prompt: '皮克敏裡的容器剛重啟過。看它「上一次」當掉前的 log。',
+        yaml: '$ kubectl get pods -n shop\nNAME                   READY   STATUS    RESTARTS      AGE\napi-7d9f8c6b5d-x2k4p   1/1     Running   3 (40s ago)   10m\n\n$ kubectl logs ___1___ -n shop ___2___',
+        chips: ['api-7d9f8c6b5d-x2k4p', 'api', '--previous', '--follow', '--all-containers'],
+        answer: ['api-7d9f8c6b5d-x2k4p', '--previous'],
+        explain: 'logs 要給完整 Pod 名稱，或 deploy/api 這種「類型/名稱」。--previous 讀上一個已結束容器的 log；新容器剛啟動，通常還看不到當掉的原因。',
+        hint: 'RESTARTS 不是 0，代表現在的容器是新的。你要看的是哪一個容器？',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'Pod 卡在 Pending，kubectl logs 什麼都印不出來。下一步該用哪個指令？',
+        options: ['kubectl describe pod，看 Events', 'kubectl logs --previous', 'kubectl delete pod 再重建', 'kubectl apply -f 同一份 YAML'],
+        answer: 0,
+        explain: 'Pending 時容器還沒啟動，沒有 log 可看。describe 會列出 Events，例如 FailedScheduling。記法：logs 是容器自己說的話，describe 是 Kubernetes 替它寫的紀錄。',
+        hint: '容器還沒跑起來，誰會替它留下紀錄？',
+      },
+    ],
+    realWorld: 'kubectl config get-contexts',
+  },
+  {
+    id: 'local-cluster',
+    order: 4,
+    area: 1,
+    title: '本機叢集',
+    color: 'red',
+    partName: '起落架',
+    blueprintFocus: ['pod'],
+    story: [
+      '想練習指揮皮克敏，又不想碰正式環境？歐利馬決定先在自己的電腦上蓋一座迷你叢集。',
+      '三位工匠推薦 kind、minikube、k3d。挑一個順手的，練熟了再去扛起落架！',
+    ],
+    teach: [
+      {
+        text: 'kind 是 Kubernetes IN Docker：每個 Node 是一個容器。它主要為測試 Kubernetes 本身而設計，也適合本機開發與 CI。',
+      },
+      {
+        text: 'minikube 可用 VM 或容器當 driver 跑本機叢集，內建 addons（例如 metrics-server）與 dashboard，適合學習。',
+      },
+      {
+        text: 'k3d 把輕量發行版 k3s 跑在 Docker 容器裡，資源吃得少，建立很快。',
+      },
+      {
+        text: '不一定要 Docker Desktop：Linux 的 Docker Engine 就能跑 kind 與 k3d；minikube 也能用 VM driver。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'diagnose',
+        prompt: '哪個工具主要為測試 Kubernetes 本身而設計，而且每個 Node 都是一個容器？',
+        options: ['kind', 'minikube', 'k3d', 'Docker Desktop 內建的 Kubernetes'],
+        answer: 0,
+        explain: 'kind 用容器模擬 Node，kind create cluster 一行就建好，設定檔還能宣告多個 Node。k3d 也用容器當 Node，但它跑的是 k3s 發行版。',
+        hint: '比較每個工具的「設計初衷」：誰是給 Kubernetes 開發者自己用的？',
+      },
+      {
+        type: 'diagnose',
+        prompt: '同事說：「沒有 Docker Desktop 就不能在本機跑 Kubernetes。」哪句話才正確？',
+        options: [
+          'Docker Desktop 是必需的，沒得選',
+          '不是必需：Linux 上裝 Docker Engine 就能跑 kind，minikube 也能用 VM driver',
+          '一定要租雲端叢集才能練習',
+          '只要裝好 kubectl 就自帶一座叢集',
+        ],
+        answer: 1,
+        explain: 'Docker Desktop 只是方便的選項之一。kind、k3d 需要容器引擎，Linux 上的 Docker Engine 就夠；minikube 還能用 VM driver。kubectl 只是客戶端，本身不帶叢集。',
+        hint: '分清「容器引擎」和「某個桌面應用程式」是兩件事。',
+      },
+    ],
+    realWorld: 'kind create cluster --name dev',
+  },
+  {
+    id: 'pod-basics',
+    order: 5,
+    area: 2,
+    title: '第一個 Pod',
+    color: 'red',
+    partName: '主引擎',
+    blueprintFocus: ['pod'],
+    story: [
+      '歐利馬在草叢裡拔出第一隻紅皮克敏！在 Kubernetes 裡，這隻小傢伙就是一個 Pod。',
+      '主引擎掉在前方。用 kubectl 下指令，叫紅皮克敏把它扛回來吧。',
+    ],
+    teach: [
+      {
+        text: 'Pod 是 Kubernetes 最小的部署單位。一個 Pod 裡放一個或多個容器，共用網路與儲存空間。',
+      },
+      {
+        text: '最小的 Pod YAML：apiVersion 是 v1，kind 是 Pod，containers 列出容器名稱與 image。',
+        yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27\n    ports:\n    - containerPort: 80',
+      },
+      {
+        text: 'containerPort 只是說明容器聽哪個 port，不寫也能連。用 kubectl apply -f 建立 Pod。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '補上空格，讓紅皮克敏（Pod）跑起 nginx。',
+        yaml: 'apiVersion: v1\nkind: ___1___\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    ___2___: nginx:1.27\n    ports:\n    - ___3___: 80',
+        chips: ['Pod', 'Deployment', 'image', 'containerPort', 'containerPorts', 'port'],
+        answer: ['Pod', 'image', 'containerPort'],
+        explain: 'kind 決定這份 YAML 建立什麼物件；image 指定容器要跑的映像檔；containerPort 只是宣告容器聽的 port，實際對外還要靠 Service。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '紅皮克敏一直站著不動。看看輸出，問題出在哪？',
+        output: '$ kubectl get pod web\nNAME   READY   STATUS             RESTARTS   AGE\nweb    0/1     ImagePullBackOff   0          2m\n\n$ kubectl describe pod web | grep Image:\n    Image:          ngnix:1.27',
+        options: ['image 名稱打錯', '節點記憶體不夠', '程式啟動後當掉', 'Service 沒有建立'],
+        answer: 0,
+        explain: 'ImagePullBackOff 代表拉不到 image。仔細看：ngnix 應該是 nginx。改好 image 名稱再 apply 一次。',
+        hint: 'STATUS 欄的名稱已經說出卡在哪個步驟，再回頭看一次輸出。',
+      },
+    ],
+    realWorld: 'kubectl describe pod <name>',
+  },
+  {
+    id: 'pod-lifecycle',
+    order: 6,
+    area: 2,
+    title: 'Pod 的一生',
+    color: 'red',
+    partName: '無線電',
+    blueprintFocus: ['pod', 'rs'],
+    story: [
+      '糟了！紅章魚蟲一口吞掉了皮克敏。這就是 Pod 掛掉的時候。',
+      '洋蔥會再生出新的皮克敏。歐利馬得先查清楚牠怎麼被吃掉的，才能從章魚蟲那裡搶回無線電。',
+    ],
+    teach: [
+      {
+        text: 'Pod 的 phase 有五種：Pending、Running、Succeeded、Failed、Unknown。',
+      },
+      {
+        text: 'Pending 代表還沒排到節點，或容器還在準備。這時 STATUS 欄可能顯示 ContainerCreating。',
+      },
+      {
+        text: '容器一直當掉又重啟，STATUS 會變成 CrashLoopBackOff，重啟間隔越拉越長。',
+      },
+      {
+        text: '查原因先看 kubectl describe pod 的 Events，再用 kubectl logs --previous 看上一次的 log。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'order',
+        prompt: '排出 Pod 從建立到結束依序經過的狀態。',
+        items: ['Running', 'Pending', 'Succeeded / Failed', 'ContainerCreating'],
+        answer: [1, 3, 0, 2],
+        explain: 'kubectl 顯示的 STATUS：先是 Pending 等排程；排到節點後顯示 ContainerCreating；容器啟動成功變 Running；結束時 phase 依結果變成 Succeeded 或 Failed。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '皮克敏一直倒下又爬起來。下一步該怎麼查？',
+        output: '$ kubectl describe pod web\n...\n    Last State:     Terminated\n      Reason:       Error\n      Exit Code:    1\n    Restart Count:  5\nEvents:\n  Type     Reason   Age                From     Message\n  ----     ------   ----               ----     -------\n  Warning  BackOff  12s (x20 over 4m)  kubelet  Back-off restarting failed container web in pod web_default',
+        options: ['CrashLoopBackOff，看 kubectl logs --previous', 'ImagePullBackOff，改 image 名稱', 'Pending，加開節點', '節點壞了，重開節點'],
+        answer: 0,
+        explain: '容器啟動後以 Exit Code 1 結束，kubelet 一再重啟它，這就是 CrashLoopBackOff。用 --previous 看上一次當掉前的 log。',
+        hint: '注意 Restart Count 和 BackOff 事件：容器有拉到 image，也真的啟動過。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '新的皮克敏一直沒出洋蔥。看看 Events，原因是什麼？',
+        output: '$ kubectl get pod web\nNAME   READY   STATUS    RESTARTS   AGE\nweb    0/1     Pending   0          5m\n\n$ kubectl describe pod web\n...\nEvents:\n  Type     Reason            Age  From               Message\n  ----     ------            ---  ----               -------\n  Warning  FailedScheduling  30s  default-scheduler  0/3 nodes are available: 3 Insufficient memory.',
+        options: ['CrashLoopBackOff，程式有錯', 'Pending，requests 太大', 'ImagePullBackOff，image 不存在', 'Succeeded，工作已完成'],
+        answer: 1,
+        explain: '3 個節點都沒有足夠的記憶體放下這個 Pod 的 requests，scheduler 排不進去，Pod 停在 Pending。調小 requests 或加大節點。',
+        hint: '看 Events 的 FailedScheduling 訊息：scheduler 為什麼找不到能放的節點？',
+      },
+    ],
+    realWorld: 'kubectl logs <pod> --previous',
+  },
+  {
+    id: 'probes',
+    order: 7,
+    area: 2,
+    title: 'Probe：拍拍肩膀',
+    color: 'red',
+    partName: '燃料箱',
+    blueprintFocus: ['pod'],
+    story: [
+      '紅皮克敏扛著燃料箱，走到一半突然愣住。牠還活著嗎？還是只是累了？',
+      '歐利馬決定每隔幾秒拍拍牠：還好嗎？能接工作嗎？這就是 Probe。',
+    ],
+    teach: [
+      {
+        text: 'kubelet 用 Probe 定期檢查容器。livenessProbe 連續失敗，kubelet 就重啟容器。',
+        yaml: 'livenessProbe:\n  httpGet:\n    path: /healthz\n    port: 8080\n  periodSeconds: 10\n  failureThreshold: 3',
+      },
+      {
+        text: 'readinessProbe 失敗不會重啟容器。Pod 會變成未就緒，Service 暫時不送流量給它。',
+      },
+      {
+        text: 'startupProbe 給啟動慢的程式時間。它成功之前，kubelet 不執行 liveness 與 readiness。',
+      },
+      {
+        text: '檢查方式有四種：httpGet、tcpSocket、exec、grpc。httpGet 回 200～399 算成功。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '程式卡死時要自動重啟。程式在 8080 的 /healthz 回報健康，補上空格。',
+        yaml: 'containers:\n- name: web\n  image: registry.example.com/web:1.0\n  ___1___:\n    httpGet:\n      ___2___: /healthz\n      port: ___3___\n    periodSeconds: 10\n    failureThreshold: 3',
+        chips: ['livenessProbe', 'readinessProbe', 'path', 'url', '8080', '80'],
+        answer: ['livenessProbe', 'path', '8080'],
+        explain: '連續失敗 failureThreshold 次，kubelet 才重啟容器，這裡約 30 秒（10 秒 × 3 次）。要「重啟」用 liveness；readiness 只管流量。port 填容器實際聽的 port。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '皮克敏沒倒下，Service 卻一直連不到牠。原因是什麼？',
+        output: '$ kubectl get pods -l app=web\nNAME                   READY   STATUS    RESTARTS   AGE\nweb-7d4b9c8f6d-x2k9p   0/1     Running   0          3m\n\n$ kubectl describe pod web-7d4b9c8f6d-x2k9p\n...\nEvents:\n  Type     Reason     Age                From     Message\n  ----     ------     ----               ----     -------\n  Warning  Unhealthy  5s (x18 over 3m)   kubelet  Readiness probe failed: HTTP probe failed with statuscode: 503',
+        options: ['readinessProbe 失敗，Pod 未就緒，Service 不送流量', 'livenessProbe 失敗，容器一直重啟', 'image 拉不到', 'Pod 排不到節點'],
+        answer: 0,
+        explain: 'STATUS 是 Running、RESTARTS 是 0，但 READY 是 0/1。未就緒的 Pod 不會被當成可用的端點，Service 不送流量；readiness 失敗也不會重啟容器。',
+        hint: '比對 READY 與 RESTARTS 兩欄，再看 Events 是哪一種 Probe 失敗。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '程式啟動要 2 分鐘，livenessProbe 總在啟動途中把它重啟。最好的做法是？',
+        options: ['加一個 startupProbe', '拿掉 readinessProbe', '把 replicas 調高', '把 httpGet 改成 tcpSocket'],
+        answer: 0,
+        explain: 'startupProbe 成功前，liveness 與 readiness 都不執行。讓 failureThreshold × periodSeconds 涵蓋最長啟動時間，例如 30 × 10 秒＝5 分鐘。',
+        hint: '問題只發生在「剛啟動」那段時間。哪一種 Probe 專門處理這段？',
+      },
+    ],
+    realWorld: "kubectl get pod <name> -o jsonpath='{.status.conditions}'",
+  },
+  {
+    id: 'deployment',
+    order: 8,
+    area: 2,
+    title: 'Deployment：洋蔥與皮克敏',
+    color: 'red',
+    partName: '推進器',
+    blueprintFocus: ['deploy', 'rs', 'pod'],
+    story: [
+      '歐利馬找到紅色洋蔥！只要告訴洋蔥要幾隻，牠就會一直維持這個數量。',
+      '洋蔥就是 Deployment。章魚蟲吃掉一隻，洋蔥馬上補一隻回來，推進器也搬得動了。',
+    ],
+    teach: [
+      {
+        text: 'Deployment 宣告「要幾個一樣的 Pod」。它建立 ReplicaSet，由 ReplicaSet 實際建立 Pod。',
+        yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n      containers: [{name: web, image: nginx:1.27}]',
+      },
+      {
+        text: 'selector.matchLabels 必須選得到 template.metadata.labels，否則 API Server 直接拒絕。',
+      },
+      {
+        text: 'ReplicaSet 一直比對「想要幾個」和「實際幾個」：少了就補，多了就刪。這叫調和（reconcile）。',
+      },
+      {
+        text: 'Pod 名稱像 web-7d4b9c8f6d-x2k9p，中間是 pod-template-hash。改 template 會產生新的 ReplicaSet。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'slider',
+        prompt: '推進器要 3 隻紅皮克敏一起扛。把 replicas 拉到對的數字。',
+        label: 'replicas',
+        min: 0,
+        max: 10,
+        step: 1,
+        answer: 3,
+        scene: 'onion',
+        explain: 'replicas 是期望數量，ReplicaSet 持續讓實際 Pod 數等於它。也可以用 kubectl scale deployment web --replicas=3 調整，但下次 apply YAML 會再蓋回去。',
+      },
+      {
+        type: 'connect',
+        prompt: '把管理鏈連起來：誰擁有誰？',
+        nodes: ['deploy', 'rs', 'pod'],
+        edges: [
+          { from: 'deploy', to: 'rs', kind: 'own' },
+          { from: 'rs', to: 'pod', kind: 'own' },
+        ],
+        explain: 'Deployment 擁有 ReplicaSet，ReplicaSet 擁有 Pod，這層關係記在 metadata.ownerReferences。刪掉 Deployment，底下的 ReplicaSet 與 Pod 會一起被回收。',
+        hint: '誰下命令、誰真的生出皮克敏？順著管理的方向連。',
+      },
+      {
+        type: 'fill',
+        prompt: '補上空格，讓洋蔥認得自己生出來的皮克敏。',
+        yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 3\n  selector:\n    ___1___:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: ___2___\n    spec:\n      containers: [{name: web, image: nginx:1.27}]',
+        chips: ['matchLabels', 'labels', 'selector', 'web', 'nginx'],
+        answer: ['matchLabels', 'web'],
+        explain: 'apps/v1 的 Deployment 必須寫 selector，而且要選得到 template 的 labels。selector 建立後不能修改，一開始就要想好。',
+        hint: 'selector 有一種最簡單的 key: value 寫法。template 的 label 要被 selector 選中。',
+      },
+    ],
+    realWorld: 'kubectl get deploy,rs,pods -l app=web',
+  },
+  {
+    id: 'service',
+    order: 9,
+    area: 2,
+    title: 'Service：搭一座橋',
+    color: 'yellow',
+    partName: '導航儀',
+    blueprintFocus: ['svc', 'pod', 'rs'],
+    story: [
+      '導航儀在河的對岸。黃皮克敏手牽手搭起一座橋，把訊號一路帶到紅皮克敏那裡。',
+      '這座橋就是 Service：Pod 換了一批，橋還在，流量照樣送得到。',
+    ],
+    teach: [
+      {
+        text: 'Pod 重建後 IP 會變。Service 給一組 Pod 一個固定的名稱與 IP，用 selector 比對 Pod 的 labels。',
+        yaml: 'apiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  type: ClusterIP\n  selector:\n    app: web\n  ports:\n  - port: 80\n    targetPort: 8080',
+      },
+      {
+        text: 'port 是 Service 自己開的 port；targetPort 是流量轉到 Pod 容器上的 port。',
+      },
+      {
+        text: 'type 有三種常見值：ClusterIP 只在叢集內可連；NodePort 在每個節點開 port；LoadBalancer 向雲端要外部 IP。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: 'Pod 的 labels 是 app: web。補上 selector，讓橋接到對的皮克敏。',
+        yaml: '# Pod labels -> app: web\napiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  type: ClusterIP\n  selector:\n    app: ___1___\n  ports:\n  - port: 80\n    targetPort: 8080',
+        chips: ['web', 'api', 'nginx'],
+        answer: ['web'],
+        explain: 'Service 用 selector 找 Pod：selector 的 app 要和 Pod labels 的 app 完全相同。對不上時 Service 不會報錯，只是沒有 endpoints，流量送不出去。',
+      },
+      {
+        type: 'connect',
+        prompt: '把流量與管理鏈連起來：Service 指向 Pod，Deployment 透過 ReplicaSet 管理 Pod。',
+        nodes: ['svc', 'pod', 'deploy', 'rs'],
+        edges: [
+          { from: 'svc', to: 'pod', kind: 'ref' },
+          { from: 'deploy', to: 'rs', kind: 'own' },
+          { from: 'rs', to: 'pod', kind: 'own' },
+        ],
+        rules: [
+          { kind: 'equal', a: 'svc.selector.app', b: 'pod.labels.app', message: 'Service 的 selector 要和 Pod 的 labels 一致。' },
+        ],
+        ctx: { 'svc.selector.app': 'web', 'pod.labels.app': 'web' },
+        explain: 'Deployment 擁有 ReplicaSet，ReplicaSet 擁有 Pod；Service 只靠 selector 參照 Pod，不擁有它。Pod 換了一批，Service 照樣用 labels 找到新的 Pod。',
+        hint: '分清兩種關係：誰負責建立並維持 Pod 數量（擁有）？誰只是把流量導過去（參照）？',
+      },
+      {
+        type: 'fill',
+        prompt: '容器聽 8080，其他 Pod 用 web:80 呼叫。補上兩個空格。',
+        yaml: 'apiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  selector:\n    app: web\n  ports:\n  - port: ___1___\n    ___2___: 8080',
+        chips: ['80', '8080', 'targetPort', 'containerPort', 'nodePort'],
+        answer: ['80', 'targetPort'],
+        explain: 'port 是其他 Pod 呼叫 Service 用的 port（web:80）；targetPort 是轉送到容器實際聽的 port（8080）。containerPort 寫在 Pod 裡，不寫在 Service。',
+      },
+    ],
+    realWorld: 'kubectl get svc -o wide',
+  },
+  {
+    id: 'gateway',
+    order: 10,
+    area: 2,
+    title: 'Gateway API：森林的大門',
+    color: 'yellow',
+    partName: '訊號接收器',
+    blueprintFocus: ['internet', 'gw', 'route', 'svc'],
+    story: [
+      '森林外傳來求救訊號，卻找不到入口。黃皮克敏在森林邊緣蓋起一座大門。',
+      '大門負責接訊號，路標決定訊號走哪座橋（Service）。訊號接收器就在門後！',
+    ],
+    teach: [
+      {
+        text: 'Gateway API 把對外入口拆成三層：GatewayClass 由平台提供，Gateway 開 listener，HTTPRoute 寫路由規則。',
+      },
+      {
+        text: 'Gateway 宣告要聽哪個 port 與協定，gatewayClassName 指定由哪個實作來處理。',
+        yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: Gateway\nmetadata:\n  name: web-gw\nspec:\n  gatewayClassName: example\n  listeners:\n  - name: http\n    protocol: HTTP\n    port: 80',
+      },
+      {
+        text: 'HTTPRoute 用 parentRefs 掛到 Gateway，用 backendRefs 把流量送到 Service。',
+        yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: web\nspec:\n  parentRefs:\n  - name: web-gw\n  rules:\n  - matches:\n    - path: {type: PathPrefix, value: /}\n    backendRefs:\n    - name: web\n      port: 80',
+      },
+      {
+        text: 'Ingress 是舊做法，API 已凍結、不再加新功能。新的專案改用 Gateway API。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'connect',
+        prompt: '把求救訊號從森林外一路接到 Service。',
+        nodes: ['internet', 'gw', 'route', 'svc'],
+        edges: [
+          { from: 'internet', to: 'gw', kind: 'ref' },
+          { from: 'gw', to: 'route', kind: 'ref' },
+          { from: 'route', to: 'svc', kind: 'ref' },
+        ],
+        explain: '流量從外部進 Gateway，依 HTTPRoute 規則轉到 Service。三段都是參照，沒有擁有關係：刪掉 HTTPRoute，Service 還在，只是流量進不來。',
+        hint: '想像一個訊號從森林外走進來，依序會經過哪些關卡？',
+      },
+      {
+        type: 'fill',
+        prompt: '把路標掛到大門 web-gw，再指向 Service web。',
+        yaml: '# Gateway: web-gw\n# Service: web (port: 80, targetPort: 8080)\napiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: web\nspec:\n  ___1___:\n  - name: web-gw\n  rules:\n  - backendRefs:\n    - name: ___2___\n      port: ___3___',
+        chips: ['parentRefs', 'backendRefs', 'web', 'web-gw', '80', '8080'],
+        answer: ['parentRefs', 'web', '80'],
+        explain: 'parentRefs 指這條路由掛在哪個 Gateway；backendRefs 的 port 填 Service 的 port，不是容器的 targetPort。Service 再把流量轉到 Pod 的 8080。',
+        hint: '一個欄位往上指大門，一個欄位往下指後端。後端是 Service，port 用誰的？',
+      },
+    ],
+    realWorld: 'kubectl get gateway,httproute',
+  },
+  {
+    id: 'namespace',
+    order: 11,
+    area: 2,
+    title: 'Namespace 與 Label',
+    color: 'yellow',
+    partName: '儲物艙',
+    blueprintFocus: ['ns'],
+    story: [
+      '皮克敏越來越多，全擠在一起。歐利馬連儲物艙被誰扛走都分不清。',
+      '他把森林劃成幾個營地（Namespace），再幫每隻皮克敏掛上名牌（Label）。',
+    ],
+    teach: [
+      {
+        text: 'Namespace 把叢集切成幾個區塊。同一個 Namespace 內，同種資源不能同名；不同 Namespace 可以同名。',
+        yaml: 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: web',
+      },
+      {
+        text: 'Pod、Service、Deployment 屬於 Namespace；Node、PersistentVolume、StorageClass 是叢集層級。',
+      },
+      {
+        text: 'kubectl 預設看 context 設定的 Namespace，沒設就是 default。用 -n web 指定，用 -A 看全部。',
+      },
+      {
+        text: 'Label 是 key=value 的名牌。-l app=web,tier=api 用逗號串條件，每個條件都要符合。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'match',
+        prompt: '這些資源屬於 Namespace，還是叢集層級？',
+        items: ['Pod', 'Service', 'Node', 'PersistentVolume', 'ConfigMap', 'StorageClass'],
+        buckets: ['屬於 Namespace', '叢集層級'],
+        answer: [0, 0, 1, 1, 0, 1],
+        explain: 'kubectl api-resources --namespaced=false 列出所有叢集層級資源。PersistentVolume 是叢集層級，但綁定它的 PersistentVolumeClaim 屬於 Namespace。',
+        hint: '想想看：這個東西是某個團隊自己的，還是整個叢集共用的？',
+      },
+      {
+        type: 'fill',
+        prompt: '只列出 web Namespace 裡，同時掛著 app=web 與 tier=api 的 Pod。',
+        yaml: '$ kubectl get pods ___1___ web ___2___ app=web,tier=api',
+        chips: ['-n', '-l', '-A', '-o', '-L'],
+        answer: ['-n', '-l'],
+        explain: '-n 指定 Namespace，-l 用 label selector 過濾，逗號代表兩個條件都要符合。-L 只是把 label 顯示成欄位，不會過濾。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '同事說 Pod 已經建好，你卻什麼都看不到。最可能的原因是？',
+        output: '$ kubectl get pods\nNo resources found in default namespace.',
+        options: ['Pod 建在別的 Namespace', 'Pod 還在 Pending，所以列不出來', 'kubectl 版本太舊', '節點離線'],
+        answer: 0,
+        explain: 'kubectl 沒加 -n 只看目前 context 的 Namespace。用 -A 全部找、-n 指定，或用 kubectl config set-context --current --namespace=web 切換預設值。',
+        hint: '輸出最後幾個字說明 kubectl 剛剛找的是哪裡。',
+      },
+    ],
+    realWorld: 'kubectl get pods -n web -l app=web,tier=api',
+  },
+  {
+    id: 'sidecar',
+    order: 12,
+    area: 2,
+    title: 'initContainers 與 sidecar',
+    color: 'red',
+    partName: '輔助引擎',
+    blueprintFocus: ['pod'],
+    story: [
+      '輔助引擎卡在倒下的樹後面。歐利馬先派一隻皮克敏開路，再派一隻一路陪著。',
+      '開路的是 init container，一路陪伴的是 sidecar。主力皮克敏最後才出發。',
+    ],
+    teach: [
+      {
+        text: 'initContainers 依序執行，每個都要成功結束，主要容器才啟動。常用來等資料庫或準備設定檔。',
+      },
+      {
+        text: '1.33 起 native sidecar 正式 GA：initContainers 裡加 restartPolicy: Always，它就會一直跑。',
+        yaml: "spec:\n  initContainers:\n  - name: wait-db\n    image: busybox:1.36\n    command: ['sh', '-c', 'until nc -z db 5432; do sleep 2; done']\n  - name: log-agent\n    image: fluent/fluent-bit:3.2\n    restartPolicy: Always\n  containers:\n  - name: web\n    image: nginx:1.27",
+      },
+      {
+        text: 'initContainers 照清單順序處理：一般 init 要跑完，sidecar 啟動後就換下一個。最後才啟動主要容器。',
+      },
+      {
+        text: 'Pod 結束時，sidecar 在主要容器之後才停止。Job 的主程式跑完，sidecar 不會擋住 Job 完成。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '讓 log-agent 成為 native sidecar，整段時間陪著 web。',
+        yaml: 'spec:\n  ___1___:\n  - name: log-agent\n    image: fluent/fluent-bit:3.2\n    restartPolicy: ___2___\n  containers:\n  - name: web\n    image: nginx:1.27',
+        chips: ['initContainers', 'containers', 'sidecarContainers', 'Always', 'OnFailure'],
+        answer: ['initContainers', 'Always'],
+        explain: '容器層級的 restartPolicy: Always 寫在 initContainers 裡，就是 native sidecar。它比主要容器早啟動、晚停止。Kubernetes 沒有 sidecarContainers 欄位。',
+        hint: 'sidecar 要比主要容器早啟動。哪個清單裡的容器會先處理？',
+      },
+      {
+        type: 'order',
+        prompt: 'initContainers 依序是 wait-db、log-agent（sidecar）。排出啟動順序。',
+        items: ['web（主要容器）啟動', 'wait-db 成功結束', 'log-agent 啟動並持續執行', 'Pod 被排到節點'],
+        answer: [3, 1, 2, 0],
+        explain: 'Pod 先排到節點。wait-db 是一般 init，要成功結束；log-agent 是 sidecar，啟動後就換下一步。initContainers 都處理完，web 才啟動。',
+        hint: '先想 Pod 在哪裡跑，再照 initContainers 清單的順序走。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '舊做法把 log-agent 放在 containers。Job 主程式跑完了，Pod 卻一直不結束。為什麼？',
+        output: '$ kubectl get pods -l job-name=report\nNAME           READY   STATUS     RESTARTS   AGE\nreport-8kx2m   1/2     NotReady   0          30m',
+        options: ['log-agent 還在跑，Pod 不會結束', '主程式失敗，要看 logs', 'Job 的 backoffLimit 太小', '節點資源不足'],
+        answer: 0,
+        explain: 'containers 裡的容器全部結束，Pod 才會結束；log-agent 一直在跑，Job 就完成不了。改成 native sidecar，主程式結束後 kubelet 會停掉它。',
+        hint: '主程式已經跑完。想想看：Pod 要等哪些容器結束，才算結束？',
+      },
+    ],
+    realWorld: 'kubectl logs <pod> -c log-agent',
+  },
+  {
+    id: 'strategies',
+    order: 13,
+    area: 3,
+    title: '部署策略總覽',
+    color: 'red',
+    partName: '方向舵',
+    blueprintFocus: ['deploy'],
+    story: [
+      '歐利馬走進森之臍，找到太空船的方向舵。這裡的皮克敏要換新裝備，工作卻不能停。',
+      '一次全換、一批一批換、兩隊輪班、先派幾隻試水溫：換法有好幾種。',
+    ],
+    teach: [
+      {
+        text: 'Deployment 的 strategy.type 只有兩種值：RollingUpdate（預設）與 Recreate。',
+        yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 4\n  strategy:\n    type: Recreate',
+      },
+      {
+        text: 'Recreate 先刪光舊 Pod 再建新 Pod，中間會停機，但新舊版絕不同時存在。',
+      },
+      {
+        text: 'RollingUpdate 一批一批替換。過程中新舊版同時在線，服務不中斷。',
+      },
+      {
+        text: 'Blue/Green 與 Canary 不是 strategy.type 的值，要用兩組 Deployment 加上切換流量來做。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'match',
+        prompt: '把每個特性放到對的部署策略。',
+        items: [
+          '先停掉全部舊版，再啟動新版',
+          '一批一批換，新舊版短暫同時在線',
+          '兩套完整環境並存，一次切換流量',
+          '先讓一小部分流量走新版，觀察後再放大',
+          'Deployment 不寫 strategy 時的預設值',
+          '需要約兩倍資源，回退只要切回去',
+          '依權重分流，例如 90／10',
+          '會短暫停機，適合新舊版不能並存的程式',
+        ],
+        buckets: ['Recreate', 'RollingUpdate', 'Blue/Green', 'Canary'],
+        answer: [0, 1, 2, 3, 1, 2, 3, 0],
+        explain: 'Recreate 與 RollingUpdate 是 Deployment 內建的；Blue/Green 與 Canary 靠「兩組 Pod + 切流量」組合出來。Argo Rollouts、Flagger 等工具能把後兩者自動化。',
+        hint: '先分「有沒有停機」，再分「流量是一次切，還是按比例慢慢切」。',
+      },
+      {
+        type: 'fill',
+        prompt: '新版會改資料庫結構，新舊版絕對不能同時寫入。選對策略。',
+        yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 4\n  strategy:\n    type: ___1___',
+        chips: ['Recreate', 'RollingUpdate', 'BlueGreen', 'Canary'],
+        answer: ['Recreate'],
+        explain: 'Recreate 保證舊 Pod 全部終止後才建立新 Pod，代價是中間有一段停機。strategy.type 只接受 Recreate 與 RollingUpdate，寫 BlueGreen 會被 API Server 拒絕。',
+        hint: '哪一種換法保證新舊版不會同時在跑？',
+      },
+    ],
+    realWorld: 'kubectl get deploy web -o jsonpath=\'{.spec.strategy.type}\'',
+  },
+  {
+    id: 'rolling-update',
+    order: 14,
+    area: 3,
+    title: 'RollingUpdate 與 rollout',
+    color: 'red',
+    partName: '冷卻系統',
+    blueprintFocus: ['deploy', 'rs'],
+    story: [
+      '冷卻系統要換新零件。洋蔥一次放幾隻新皮克敏、收回幾隻舊的，要先講好。',
+      '換到一半新皮克敏一直跌倒？歐利馬得知道怎麼喊停、怎麼退回去。',
+    ],
+    teach: [
+      {
+        text: 'maxSurge 是更新時最多能多出幾個 Pod；maxUnavailable 是最多能少幾個可用 Pod。預設都是 25%。',
+        yaml: 'spec:\n  replicas: 4\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: 25%\n      maxUnavailable: 25%',
+      },
+      {
+        text: '百分比換算成 Pod 數時，maxSurge 無條件進位，maxUnavailable 無條件捨去。兩者不能同時為 0。',
+      },
+      {
+        text: '改 template 會建立新 ReplicaSet，新的慢慢加、舊的慢慢減。舊 ReplicaSet 保留下來當作回退的版本。',
+      },
+      {
+        text: 'rollout status 看進度，rollout history 看版本，rollout undo 回到上一版。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'slider',
+        prompt: '沒寫 rollingUpdate 時，maxSurge 的預設值是多少？',
+        label: 'maxSurge',
+        min: 0,
+        max: 100,
+        step: 5,
+        unit: '%',
+        answer: 25,
+        scene: 'bar',
+        explain: 'maxSurge 與 maxUnavailable 預設都是 25%。replicas 4 時，更新中最多 5 個 Pod、至少 3 個可用。也可以寫整數，例如 maxSurge: 1。',
+        hint: 'maxSurge 與 maxUnavailable 的預設值相同，都寫成百分比。',
+      },
+      {
+        type: 'slider',
+        prompt: 'replicas 是 10，更新過程中至少要維持 8 個可用 Pod。maxUnavailable 設幾個？',
+        label: 'maxUnavailable',
+        min: 0,
+        max: 10,
+        step: 1,
+        answer: 2,
+        scene: 'onion',
+        explain: 'maxUnavailable: 2 等於 20%。設成 0 代表一個都不能少，這時 maxSurge 必須大於 0，否則更新卡住無法前進，API Server 也會拒絕兩者都是 0。',
+        hint: '總數減掉要保留的數量。',
+      },
+      {
+        type: 'order',
+        prompt: '新版映像檔有問題。排出從更新到回退的順序。',
+        items: [
+          'kubectl rollout undo deploy/web',
+          'kubectl set image deploy/web web=nginx:1.28',
+          '新 Pod 卡在 CrashLoopBackOff，進度停住',
+          'kubectl rollout status deploy/web',
+        ],
+        answer: [1, 3, 2, 0],
+        explain: 'Deployment 不會自動回退。超過 progressDeadlineSeconds（預設 600 秒）只會標記 ProgressDeadlineExceeded。要用 rollout undo 退回，或加 --to-revision。',
+        hint: '先改版、再觀察、看到問題、最後處理。',
+      },
+    ],
+    realWorld: 'kubectl rollout history deploy/web',
+  },
+  {
+    id: 'blue-green',
+    order: 15,
+    area: 3,
+    title: 'Blue/Green：兩隊輪班',
+    color: 'yellow',
+    partName: '備用電池',
+    blueprintFocus: ['svc', 'deploy'],
+    story: [
+      '歐利馬養了兩隊皮克敏：藍隊在值班，綠隊在旁邊換好新裝備待命。',
+      '黃皮克敏只要把橋（Service）從藍隊移到綠隊，訊號就一口氣換邊，備用電池也接上了。',
+    ],
+    teach: [
+      {
+        text: 'Blue/Green 用兩組 Deployment：web-blue 跑舊版、web-green 跑新版，Pod 用 version 標籤區分。',
+        yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web-green\nspec:\n  selector:\n    matchLabels: {app: web, version: green}\n  template:\n    metadata:\n      labels: {app: web, version: green}',
+      },
+      {
+        text: '兩組 Deployment 的 selector 都要帶 version，不要互相重疊，否則兩個控制器會互相干擾。',
+      },
+      {
+        text: 'Service 的 selector 寫 version: blue 時流量全到藍隊；改成 green 就一次切到綠隊。',
+      },
+      {
+        text: '出事時把 selector 改回 blue 就能回退，代價是兩套環境同時佔資源。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'connect',
+        prompt: '綠隊已經準備好。連好管理鏈，再把 Service 接到綠隊的 Pod。',
+        nodes: ['svc', 'pod', 'deploy', 'rs'],
+        edges: [
+          { from: 'deploy', to: 'rs', kind: 'own' },
+          { from: 'rs', to: 'pod', kind: 'own' },
+          { from: 'svc', to: 'pod', kind: 'ref' },
+        ],
+        rules: [
+          { kind: 'equal', a: 'svc.selector.version', b: 'pod.labels.version', message: 'Service 的 selector.version 要和綠隊 Pod 的 version 一致。' },
+        ],
+        ctx: { 'svc.selector.version': 'green', 'pod.labels.version': 'green' },
+        explain: 'web-green 擁有自己的 ReplicaSet 與 Pod；Service 只是參照。切換時 Pod 一隻都不用動，只改 Service 的 selector，endpoints 會換成綠隊的 Pod。',
+        hint: '擁有關係不變，切換靠的是哪一條參照線？',
+      },
+      {
+        type: 'fill',
+        prompt: '綠隊測試通過。修改 Service，讓流量全部切到綠隊。',
+        yaml: '# web-blue  Pod labels: app=web, version=blue\n# web-green Pod labels: app=web, version=green\napiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  selector:\n    app: web\n    ___1___: ___2___\n  ports:\n  - port: 80\n    targetPort: 8080',
+        chips: ['version', 'image', 'green', 'blue', 'web-green'],
+        answer: ['version', 'green'],
+        explain: 'selector 用 label 比對，填的是 label 的值 green，不是 Deployment 名稱 web-green。只寫 app: web 會同時選到兩隊，流量變成混著送。',
+        hint: '要比對的是 Pod 身上的名牌，不是洋蔥的名字。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '切到綠隊後錯誤率暴增。最快的回退方式是？',
+        options: [
+          '把 Service selector 的 version 改回 blue',
+          '刪掉 web-green 再重新部署 web-blue',
+          '對 web-green 執行 kubectl rollout undo',
+          '把 web-green 的 replicas 調成 0',
+        ],
+        answer: 0,
+        explain: '藍隊還在跑，改回 selector 幾秒內就切回去。確認穩定前不要刪 web-blue。只把 web-green 縮成 0 會讓 Service 沒有 endpoints，服務直接中斷。',
+        hint: '藍隊還在旁邊待命，哪個動作最少？',
+      },
+    ],
+    realWorld: 'kubectl patch svc web -p \'{"spec":{"selector":{"app":"web","version":"green"}}}\'',
+  },
+  {
+    id: 'canary',
+    order: 16,
+    area: 3,
+    title: 'Canary：先派幾隻試水溫',
+    color: 'yellow',
+    partName: '探測器',
+    blueprintFocus: ['route', 'svc'],
+    story: [
+      '前面的路不知道安不安全。歐利馬帶著探測器，先派少數皮克敏走新路，大部分照舊。',
+      '新路沒問題，就一點一點加人；有問題，馬上全部叫回來。',
+    ],
+    teach: [
+      {
+        text: 'Canary 讓新版先接一小部分流量。準備兩個 Service：web-stable 指舊版、web-canary 指新版。',
+      },
+      {
+        text: 'HTTPRoute 的 backendRefs 可以寫 weight。流量依權重比例分配，不寫時預設是 1。',
+        yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: web\nspec:\n  parentRefs:\n  - name: web-gw\n  rules:\n  - backendRefs:\n    - {name: web-stable, port: 80, weight: 90}\n    - {name: web-canary, port: 80, weight: 10}',
+      },
+      {
+        text: '只靠一個 Service 時，比例大致取決於 Pod 數，例如 9 舊 1 新。用 weight 就和 Pod 數脫鉤。',
+      },
+      {
+        text: '觀察錯誤率與延遲，沒問題再調成 50／50、0／100。weight 設 0 的後端不會收到流量。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'slider',
+        prompt: 'web-stable 的 weight 是 90。要讓新版拿到 10% 流量，web-canary 的 weight 拉到多少？',
+        label: 'weight',
+        min: 0,
+        max: 100,
+        step: 10,
+        answer: 10,
+        scene: 'bar',
+        explain: '分到的比例是自己的 weight 除以所有 weight 的總和：10 ÷ (90 + 10) = 10%。weight 不是百分比，總和不必剛好 100，寫 9 與 1 效果一樣。',
+        hint: '兩個 weight 加起來是多少？新版要占其中幾成？',
+      },
+      {
+        type: 'fill',
+        prompt: '補上空格，把 10% 流量分給新版 web-canary。',
+        yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: web\nspec:\n  parentRefs:\n  - name: web-gw\n  rules:\n  - backendRefs:\n    - name: web-stable\n      port: 80\n      ___1___: 90\n    - name: ___2___\n      port: 80\n      weight: 10',
+        chips: ['weight', 'replicas', 'percent', 'web-canary', 'web-gw'],
+        answer: ['weight', 'web-canary'],
+        explain: 'backendRefs 的 name 是 Service 名稱，不是 Deployment 或 Gateway。分流發生在 Gateway 實作層，和兩邊各有幾個 Pod 無關。',
+        hint: '分流比例寫在 backendRefs 底下；第二個後端要指向新版的 Service。',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'web-stable 的 weight 是 3，web-canary 是 1。新版大約拿到多少流量？',
+        options: ['25%', '33%', '1%', '75%'],
+        answer: 0,
+        explain: '1 ÷ (3 + 1) = 25%。weight 是相對比例。要停掉 canary，把 weight 設成 0 或移除那筆 backendRef，不用刪掉新版的 Deployment。',
+        hint: '用自己的 weight 除以全部 weight 的總和。',
+      },
+    ],
+    realWorld: 'kubectl describe httproute web',
+  },
+  {
+    id: 'volumes',
+    order: 17,
+    area: 4,
+    title: 'Volume 與 emptyDir',
+    color: 'blue',
+    partName: '水循環槽',
+    blueprintFocus: ['pod'],
+    story: [
+      '泉水邊，藍皮克敏把撿來的東西放進口袋。一跌倒再爬起來，口袋就空了。',
+      '歐利馬要幫牠們準備一個不會跟著跌倒消失的置物籃，順便修好太空船的水循環槽。',
+    ],
+    teach: [
+      {
+        text: '容器的檔案系統是暫時的。容器重啟後，寫進去的檔案會消失。要保留或共用資料，就要用 Volume。',
+      },
+      {
+        text: 'Volume 分兩步：在 spec.volumes 宣告，再用容器的 volumeMounts 掛到某個路徑。兩邊的 name 要對得上。',
+        yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27\n    volumeMounts:\n    - name: cache\n      mountPath: /cache\n  volumes:\n  - name: cache\n    emptyDir: {}',
+      },
+      {
+        text: 'emptyDir 在 Pod 排到 Node 時建立，一開始是空的。同一個 Pod 裡的容器都能掛它，適合放暫存檔或互相交換檔案。',
+      },
+      {
+        text: '容器重啟不會清掉 emptyDir；Pod 被刪除時才會一起刪除。要長期保存資料，請看後面的 PVC。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '補上空格，把一個空的暫存空間掛到 /cache。',
+        yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27\n    volumeMounts:\n    - name: cache\n      ___1___: /cache\n  volumes:\n  - name: cache\n    ___2___: {}',
+        chips: ['mountPath', 'path', 'emptyDir', 'hostPath', 'configMap'],
+        answer: ['mountPath', 'emptyDir'],
+        explain: 'volumeMounts 的 name 要對到 volumes 的 name。emptyDir 可以加 medium: Memory 改用記憶體（tmpfs），速度快，但寫入的檔案會算進容器的記憶體用量。',
+        hint: '先找「掛在哪個路徑」的欄位，再想哪種 Volume 跟著 Pod 一起出生、一開始是空的。',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'Pod 裡的容器崩潰，被 kubelet 重啟。掛在 emptyDir 裡的檔案會怎樣？',
+        options: [
+          '還在，emptyDir 的壽命跟 Pod 一樣長',
+          '消失，容器一重啟就清空',
+          '被搬到另一個 Node',
+          '變成唯讀，不能再寫入',
+        ],
+        answer: 0,
+        explain: 'emptyDir 綁在 Pod 上，不是綁在容器上。容器重啟不影響它；Pod 被刪除或驅逐才會清掉。Deployment 換版會建新 Pod，所以舊資料也會跟著不見。',
+        hint: 'emptyDir 是宣告在容器底下，還是 Pod 的 spec 底下？',
+      },
+    ],
+    realWorld: 'kubectl exec web -- ls /cache',
+  },
+  {
+    id: 'configmap',
+    order: 18,
+    area: 4,
+    title: 'ConfigMap：設定和映像檔分家',
+    color: 'blue',
+    partName: '航行日誌',
+    blueprintFocus: ['cm', 'pod'],
+    story: [
+      '泉水邊立著一塊告示牌，寫著皮克敏的工作設定：日誌要記多細、用哪種模式。',
+      '設定寫在牌子上，換設定就不用重新打包映像檔。牌子背面，竟然夾著太空船的航行日誌！',
+    ],
+    teach: [
+      {
+        text: 'ConfigMap 存放非機密的設定，例如 key-value 或整個設定檔。設定和映像檔分開，同一個映像檔可以用在不同環境。',
+        yaml: 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web-config\ndata:\n  LOG_LEVEL: info\n  APP_MODE: prod',
+      },
+      {
+        text: 'envFrom 加 configMapRef 會把每個 key 變成環境變數。只取一個 key 時，用 valueFrom.configMapKeyRef。',
+      },
+      {
+        text: 'ConfigMap 也能掛成 Volume，每個 key 變成一個檔案。掛成檔案的內容會自動更新；環境變數要重建 Pod 才會更新。',
+      },
+      {
+        text: 'ConfigMap 不加密，大小上限 1 MiB。密碼與金鑰請放下一關的 Secret。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: 'web 容器要把 web-config 的每個 key 都變成環境變數。補上空格。',
+        yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27\n    ___1___:\n    - ___2___:\n        name: web-config',
+        chips: ['envFrom', 'env', 'configMapRef', 'configMapKeyRef', 'secretRef'],
+        answer: ['envFrom', 'configMapRef'],
+        explain: 'envFrom 一次匯入全部 key，key 名稱直接當環境變數名稱。只要單一 key 時，改用 env[].valueFrom.configMapKeyRef，指定 name 與 key。',
+        hint: '一個欄位負責「整包匯入」，另一個說明來源是 ConfigMap。',
+      },
+      {
+        type: 'fill',
+        prompt: '把 web-config 掛成檔案，放在 /etc/web 底下。補上空格。',
+        yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27\n    volumeMounts:\n    - name: config\n      mountPath: ___1___\n  volumes:\n  - name: config\n    ___2___:\n      name: web-config',
+        chips: ['/etc/web', 'web-config', 'configMap', 'configMapRef', 'secret'],
+        answer: ['/etc/web', 'configMap'],
+        explain: 'Volume 型別叫 configMap，envFrom 才用 configMapRef。掛載後每個 key 是一個檔案，例如 /etc/web/LOG_LEVEL。用 subPath 掛的單一檔案不會自動更新。',
+        hint: 'mountPath 寫的是容器裡的路徑。Volume 型別和 envFrom 的欄位名稱很像，但不一樣。',
+      },
+    ],
+    realWorld: 'kubectl create configmap web-config --from-literal=LOG_LEVEL=info',
+  },
+  {
+    id: 'secret',
+    order: 19,
+    area: 4,
+    title: 'Secret：base64 不是鎖',
+    color: 'blue',
+    partName: '保險箱',
+    blueprintFocus: ['secret', 'pod'],
+    story: [
+      '歐利馬撿回太空船的保險箱，裡面放著飛船的啟動密碼。',
+      '箱子上貼著一串看不懂的字。他得想清楚：這箱子真的鎖住了嗎？',
+    ],
+    teach: [
+      {
+        text: 'Secret 存放密碼、token、金鑰。用法和 ConfigMap 很像：可以變成環境變數，也可以掛成檔案。',
+      },
+      {
+        text: 'data 的值要先做 base64 編碼；stringData 可以直接寫明文，API Server 會編碼後放進 data。',
+        yaml: 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: web-secret\ntype: Opaque\nstringData:\n  DB_PASSWORD: change-me',
+      },
+      {
+        text: 'base64 只是編碼，不是加密，任何人都能解回來。預設情況下，Secret 以未加密的形式存在 etcd。',
+      },
+      {
+        text: '保護 Secret：用 RBAC 限制誰能讀、開啟 etcd 靜態加密。也可以用 External Secrets Operator 從外部金庫同步。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'diagnose',
+        prompt: '同事說：「Secret 的 data 是 base64，已經加密了，可以放心推到 Git。」這句話哪裡錯？',
+        options: [
+          'base64 是編碼，不需要金鑰就能解回明文',
+          '沒錯，base64 就是加密',
+          'Secret 推到 Git 時會自動用叢集金鑰加密',
+          '只要 type 設成 Opaque 就會加密',
+        ],
+        answer: 0,
+        explain: '一行 base64 -d 就能還原。Secret manifest 不要直接進 Git；可以改用 Sealed Secrets、SOPS 或 External Secrets 這類工具，Git 裡只放加密後或參照用的資料。',
+        hint: '解開 base64 需要任何金鑰嗎？',
+      },
+      {
+        type: 'fill',
+        prompt: '補上空格：建立一般用途的 Secret，密碼直接寫明文，交給 API Server 編碼。',
+        yaml: 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: web-secret\ntype: ___1___\n___2___:\n  DB_PASSWORD: change-me',
+        chips: ['Opaque', 'Generic', 'stringData', 'data', 'plainData'],
+        answer: ['Opaque', 'stringData'],
+        explain: 'Opaque 是一般用途的 Secret 型別。stringData 是唯寫欄位，讀回來只會看到編碼後的 data。同一個 key 兩邊都寫時，以 stringData 為準。',
+        hint: '一般用途的型別名稱是什麼？哪個欄位接受還沒編碼的字串？',
+      },
+    ],
+    realWorld: "kubectl get secret web-secret -o jsonpath='{.data.DB_PASSWORD}' | base64 -d",
+  },
+  {
+    id: 'storage',
+    order: 20,
+    area: 4,
+    title: 'PV、PVC 與 StorageClass',
+    color: 'blue',
+    partName: '資料磁碟',
+    blueprintFocus: ['pvc', 'pv', 'sc'],
+    story: [
+      '泉水底下有一座倉庫。皮克敏搬家時，倉庫裡的東西不能跟著消失。',
+      '歐利馬填一張申請單，倉庫管理員就分一格空間給牠。太空船的資料磁碟也藏在倉庫裡。',
+    ],
+    teach: [
+      {
+        text: 'PersistentVolume（PV）是叢集裡的一塊儲存空間。PersistentVolumeClaim（PVC）是 Pod 對儲存空間的申請單。',
+      },
+      {
+        text: 'Kubernetes 把 PVC 綁定到容量、存取模式與 storageClassName 都符合的 PV。綁定是一對一。',
+        yaml: 'apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: data\nspec:\n  accessModes: [ReadWriteOnce]\n  storageClassName: standard\n  resources:\n    requests:\n      storage: 1Gi',
+      },
+      {
+        text: '有 StorageClass 就不必手動建 PV：provisioner 看到 PVC 會自動建出 PV，這叫動態佈建。',
+      },
+      {
+        text: '存取模式：ReadWriteOnce 單節點讀寫、ReadOnlyMany 多節點唯讀、ReadWriteMany 多節點讀寫。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'connect',
+        prompt: '把儲存鏈連起來：PVC 綁定 PV，StorageClass 生出 PV。',
+        nodes: ['pvc', 'pv', 'sc'],
+        edges: [
+          { from: 'pvc', to: 'pv', kind: 'own' },
+          { from: 'sc', to: 'pv', kind: 'own' },
+        ],
+        explain: 'StorageClass 依 PVC 的申請動態建出 PV，PVC 再和 PV 一對一綁定。Pod 只在 volumes 寫 persistentVolumeClaim.claimName，不直接碰 PV。',
+        hint: '誰提出申請、誰負責生出空間？箭頭從主動的一方出發。',
+      },
+      {
+        type: 'fill',
+        prompt: '要一塊 5Gi、單一節點讀寫的空間，由名為 standard 的 StorageClass 自動建立。補上空格。',
+        yaml: 'apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: data\nspec:\n  accessModes: [___1___]\n  ___2___: standard\n  resources:\n    requests:\n      storage: 5Gi',
+        chips: ['ReadWriteOnce', 'ReadWriteMany', 'ReadOnlyMany', 'storageClassName', 'storageClass'],
+        answer: ['ReadWriteOnce', 'storageClassName'],
+        explain: 'ReadWriteOnce 限制的是節點，同一節點上的多個 Pod 仍能同時寫入；要限定單一 Pod，用 ReadWriteOncePod。省略 storageClassName 時，會用叢集的預設 StorageClass。',
+        hint: '存取模式看「幾個節點、能不能寫」；另一個欄位要指名 StorageClass。',
+      },
+    ],
+    realWorld: 'kubectl get pvc,pv',
+  },
+  {
+    id: 'statefulset',
+    order: 21,
+    area: 4,
+    title: 'StatefulSet：有名字的皮克敏',
+    color: 'blue',
+    partName: '船員座椅',
+    blueprintFocus: ['sts', 'pod', 'pvc'],
+    story: [
+      '有些藍皮克敏負責看守倉庫，每隻都有固定的名字和自己的背包。',
+      '洋蔥生出來的皮克敏都一樣。這次歐利馬需要會記名字的隊伍，幫他搬回船員座椅。',
+    ],
+    teach: [
+      {
+        text: 'StatefulSet 給每個 Pod 固定的名字與順序：web-0、web-1、web-2。Pod 重建後名字不變。',
+      },
+      {
+        text: 'volumeClaimTemplates 幫每個 Pod 各建一個 PVC，例如 data-web-0。Pod 重建後會掛回同一個 PVC。',
+        yaml: 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: web\nspec:\n  serviceName: web\n  replicas: 3\n  # selector、template 省略\n  volumeClaimTemplates:\n  - metadata:\n      name: data\n    spec:\n      accessModes: [ReadWriteOnce]\n      resources: {requests: {storage: 1Gi}}',
+      },
+      {
+        text: 'serviceName 指向 headless Service（clusterIP: None），每個 Pod 有固定 DNS 名稱，例如 web-0.web。',
+      },
+      {
+        text: '預設依序建立 web-0、web-1…，縮減時從最大編號開始刪。刪掉 StatefulSet 時，PVC 預設會保留。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '補上空格：建立 headless Service，並讓每個 Pod 各有一個 PVC。',
+        yaml: 'apiVersion: v1\nkind: Service\nmetadata: {name: web}\nspec:\n  clusterIP: ___1___\n  selector: {app: web}\n---\napiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: web}\nspec:\n  serviceName: web\n  ___2___:\n  - metadata: {name: data}\n    spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}',
+        chips: ['None', '0.0.0.0', 'Headless', 'volumeClaimTemplates', 'volumes'],
+        answer: ['None', 'volumeClaimTemplates'],
+        explain: 'clusterIP: None 讓 Service 不分配虛擬 IP，DNS 直接回傳各 Pod 的 IP，web-0.web 才會指到固定那一隻。模板產生的 PVC 名稱是「模板名-Pod 名」，例如 data-web-0。',
+        hint: '第一格要讓 Service 沒有虛擬 IP；第二格是「每個 Pod 各一份」的申請單模板。',
+      },
+      {
+        type: 'connect',
+        prompt: '把 StatefulSet 的管理鏈和儲存鏈連起來。',
+        nodes: ['sts', 'pod', 'pvc', 'pv'],
+        edges: [
+          { from: 'sts', to: 'pod', kind: 'own' },
+          { from: 'pvc', to: 'pv', kind: 'own' },
+        ],
+        explain: 'StatefulSet 直接擁有 Pod，中間沒有 ReplicaSet。volumeClaimTemplates 建出的 PVC 各自綁定一個 PV；Pod 重建時，依名字掛回原本的 PVC。',
+        hint: '和 Deployment 不同，這裡少了中間那一層。儲存鏈的方向和上一關一樣。',
+      },
+    ],
+    realWorld: 'kubectl get statefulset,pvc',
+  },
+  {
+    id: 'resources',
+    order: 22,
+    area: 4,
+    title: 'requests、limits 與 QoS',
+    color: 'red',
+    partName: '散熱片',
+    blueprintFocus: ['pod'],
+    story: [
+      '一隻紅皮克敏吃太多花蜜，突然倒地不起。旁邊的紅章魚蟲在偷笑。',
+      '歐利馬決定幫每隻皮克敏訂好「至少要吃」和「最多能吃」，再去扛回散熱片。',
+    ],
+    teach: [
+      {
+        text: 'requests 是保證量：scheduler 只把 Pod 排到剩餘可分配量夠的 Node。limits 是執行時的上限。',
+        yaml: 'resources:\n  requests:\n    cpu: 250m\n    memory: 256Mi\n  limits:\n    cpu: 500m\n    memory: 512Mi',
+      },
+      {
+        text: 'CPU 超過 limits 會被限流、變慢；記憶體超過 limits 會被終止，狀態顯示 OOMKilled，exit code 137。',
+      },
+      {
+        text: 'QoS：每個容器 CPU、記憶體的 requests 都等於 limits 是 Guaranteed；全沒設是 BestEffort；其餘 Burstable。',
+      },
+      {
+        text: 'Node 資源不足要驅逐 Pod 時，BestEffort 最先被趕走，Guaranteed 最後。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'slider',
+        prompt: 'web 平常用約 300Mi，尖峰會到 450Mi。memory limit 拉到多少，才不會被 OOMKilled 又不浪費？',
+        label: 'limits.memory',
+        min: 0,
+        max: 1024,
+        step: 64,
+        unit: 'Mi',
+        answer: { min: 512, max: 768 },
+        scene: 'bar',
+        explain: 'limit 要蓋過尖峰再留一點餘裕，512Mi 到 768Mi 都合理；低於 450Mi 尖峰一到就被殺。設太高等於沒上限，一隻失控就可能拖垮同一台 Node 上的鄰居。',
+        hint: '先找尖峰值，再往上留一點緩衝，但別多到離譜。',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'web 一直重啟。看輸出，最可能的原因與處理是？',
+        output: '$ kubectl describe pod web-6d8f9\n...\n    State:          Running\n    Last State:     Terminated\n      Reason:       OOMKilled\n      Exit Code:    137\n    Restart Count:  3\n    Limits:\n      memory:  128Mi\n    Requests:\n      memory:  128Mi',
+        options: [
+          '記憶體超過 limits 被終止：調高 memory limit，或修正記憶體洩漏',
+          'CPU 超過 limits：調高 cpu limit',
+          '映像檔拉不下來：檢查 image 名稱',
+          'liveness probe 失敗：調整 probe 參數',
+        ],
+        answer: 0,
+        explain: 'Exit Code 137 是 128 + 9，代表收到 SIGKILL。CPU 超過上限只會變慢，不會被殺。先用 kubectl top 看實際用量，再決定調高 limit 還是修程式。',
+        hint: '看 Reason 與 Exit Code。哪一種資源超量會直接被殺掉？',
+      },
+    ],
+    realWorld: 'kubectl set resources deployment web --requests=memory=256Mi --limits=memory=512Mi',
+  },
+  {
+    id: 'limitrange',
+    order: 23,
+    area: 4,
+    title: 'LimitRange 與 ResourceQuota',
+    color: 'red',
+    partName: '限流閥',
+    blueprintFocus: ['lr', 'quota', 'ns'],
+    story: [
+      '泉水邊的部落定了規矩：每隻皮克敏有預設的飯量，整個部落也有總配額。',
+      '有人忘了報飯量，部落長會自動幫牠補上。部落長還守著太空船的限流閥。',
+    ],
+    teach: [
+      {
+        text: 'LimitRange 管 namespace 裡的每一個容器或 Pod：可以設預設值，也可以設最小值、最大值。',
+      },
+      {
+        text: '容器沒寫 resources 時，defaultRequest 補上 requests，default 補上 limits。只在建立 Pod 時套用。',
+        yaml: 'apiVersion: v1\nkind: LimitRange\nmetadata:\n  name: defaults\nspec:\n  limits:\n  - type: Container\n    defaultRequest:\n      cpu: 100m\n      memory: 128Mi\n    default:\n      cpu: 500m\n      memory: 256Mi',
+      },
+      {
+        text: 'ResourceQuota 管整個 namespace 的總量：requests 加總、limits 加總、Pod 數量，都用 hard 設上限。',
+      },
+      {
+        text: '設了 cpu、memory 配額後，沒寫對應 requests 或 limits 的 Pod 會被拒絕。用 LimitRange 補預設值最省事。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'diagnose',
+        prompt: 'dev namespace 裡，有人沒寫 resources，有人一開就是 20 個 Pod。哪個組合對？',
+        options: [
+          'LimitRange 補預設值，ResourceQuota 限制總量',
+          'LimitRange 限制總量，ResourceQuota 補預設值',
+          '兩者都只能限制 Pod 數量',
+          '加一個 HPA 就能解決',
+        ],
+        answer: 0,
+        explain: 'LimitRange 看單一容器或 Pod，ResourceQuota 看整個 namespace 的加總。兩者都在建立物件時檢查，已經在跑的 Pod 不受新規則影響。',
+        hint: '一個管「每一隻」，一個管「全部加起來」。',
+      },
+      {
+        type: 'fill',
+        prompt: '補上空格：容器沒寫 resources 時，自動補上 requests 與 limits。',
+        yaml: 'apiVersion: v1\nkind: LimitRange\nmetadata:\n  name: defaults\nspec:\n  limits:\n  - type: Container\n    ___1___:\n      cpu: 100m\n      memory: 128Mi\n    ___2___:\n      cpu: 500m\n      memory: 256Mi',
+        chips: ['defaultRequest', 'default', 'hard', 'max', 'requests'],
+        answer: ['defaultRequest', 'default'],
+        explain: 'defaultRequest 補 requests，default 補 limits。容器只寫 limits 沒寫 requests 時，requests 直接等於 limits。hard 是 ResourceQuota 的欄位。',
+        hint: '數字小的那組是排程用的保證量，數字大的是上限。',
+      },
+    ],
+    realWorld: 'kubectl describe limitrange,resourcequota -n dev',
+  },
+  {
+    id: 'metrics',
+    order: 24,
+    area: 4,
+    title: 'Metrics Server 與 kubectl top',
+    color: 'red',
+    partName: '儀表板',
+    blueprintFocus: ['metrics'],
+    story: [
+      '歐利馬想知道每隻皮克敏有多累，但遙控器上的體力表一片空白。',
+      '原來要先在叢集裡裝一台測量儀，太空船的儀表板才會亮起來。',
+    ],
+    teach: [
+      {
+        text: 'kubectl top pod 顯示 Pod 目前的 CPU 與記憶體用量。資料來自 metrics-server，叢集不一定預設安裝。',
+        yaml: '$ kubectl top pod\nNAME        CPU(cores)   MEMORY(bytes)\nweb-6d8f9   12m          85Mi',
+      },
+      {
+        text: 'metrics-server 定期向各 Node 的 kubelet 收集用量，再透過 Metrics API 提供給 kubectl top 與 HPA。',
+      },
+      {
+        text: 'metrics-server 只保留最新的數值，不存歷史。要看趨勢圖或設告警，請用 Prometheus 這類監控系統。',
+      },
+      {
+        text: 'CPU 單位 m 是千分之一核：250m 等於 0.25 核。記憶體用 Mi、Gi。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'diagnose',
+        prompt: '歐利馬想看皮克敏的用量，卻得到這個錯誤。原因是？',
+        output: '$ kubectl top pod\nerror: Metrics API not available',
+        options: [
+          '叢集沒有裝 metrics-server，或它還沒準備好',
+          'Pod 沒有設 resources',
+          'kubectl 版本太新',
+          'namespace 打錯了',
+        ],
+        answer: 0,
+        explain: '用 kubectl get apiservice v1beta1.metrics.k8s.io 確認 Available，再看 metrics-server 的 log。kind 叢集常要加 --kubelet-insecure-tls。',
+        hint: 'kubectl top 的數字不是 kubectl 自己算的。它從哪裡拿？',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'HPA 要依 CPU 使用率擴縮。少了哪個元件，HPA 就拿不到指標？',
+        options: ['metrics-server', 'kube-proxy', 'CoreDNS', 'kube-scheduler'],
+        answer: 0,
+        explain: 'HPA 控制器透過 Metrics API 讀 Pod 用量。使用率是「實際用量 ÷ requests」，所以 Pod 也要設 CPU requests，否則算不出百分比。',
+        hint: '回想 kubectl top 的資料來源。',
+      },
+    ],
+    realWorld: 'kubectl top pod --sort-by=memory',
+  },
+  {
+    id: 'hpa',
+    order: 25,
+    area: 4,
+    title: 'HPA：忙就多生幾隻',
+    color: 'red',
+    partName: '增壓器',
+    blueprintFocus: ['hpa', 'deploy'],
+    story: [
+      '午後花蜜大豐收，搬運的皮克敏忙不過來。',
+      '歐利馬設下規則：太忙就自動多生幾隻，閒下來再收回洋蔥。大家合力抬回增壓器！',
+    ],
+    teach: [
+      {
+        text: 'HPA（HorizontalPodAutoscaler）依指標自動調整 Deployment 的 replicas，API 用 autoscaling/v2。',
+      },
+      {
+        text: 'scaleTargetRef 指向要擴縮的 Deployment；minReplicas、maxReplicas 是下界與上界。',
+        yaml: 'apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: web\nspec:\n  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: web}\n  minReplicas: 2\n  maxReplicas: 10\n  metrics:\n  - type: Resource\n    resource:\n      name: cpu\n      target: {type: Utilization, averageUtilization: 50}',
+      },
+      {
+        text: 'averageUtilization 是所有 Pod 平均使用率的目標，以 requests 為基準：requests 250m、用 125m 就是 50%。',
+      },
+      {
+        text: '期望副本數 = ceil(目前副本數 × 目前值 ÷ 目標值)。縮減預設有 5 分鐘穩定期，避免來回抖動。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'slider',
+        prompt: 'web 的 CPU requests 是 200m，希望每個 Pod 平均用量維持在約 100m。averageUtilization 拉到多少？',
+        label: 'averageUtilization',
+        min: 0,
+        max: 100,
+        step: 10,
+        unit: '%',
+        answer: 50,
+        scene: 'bar',
+        explain: '目前 4 個 Pod、平均 80%，目標 50%：ceil(4 × 80 ÷ 50) = 7 個。目標設太低會太早擴容、浪費資源；設太高會來不及應付尖峰。',
+        hint: '使用率的分母是 requests，不是 Node 的整顆 CPU。',
+      },
+      {
+        type: 'fill',
+        prompt: '補上空格：HPA 指向 web Deployment，最少 2 個、最多 10 個。',
+        yaml: 'apiVersion: ___1___\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: web\nspec:\n  ___2___:\n    apiVersion: apps/v1\n    kind: Deployment\n    name: web\n  minReplicas: 2\n  ___3___: 10\n  metrics:\n  - type: Resource\n    resource: {name: cpu, target: {type: Utilization, averageUtilization: 50}}',
+        chips: ['autoscaling/v2', 'autoscaling/v1', 'apps/v1', 'scaleTargetRef', 'targetRef', 'maxReplicas'],
+        answer: ['autoscaling/v2', 'scaleTargetRef', 'maxReplicas'],
+        explain: 'autoscaling/v1 只支援 CPU，v2 才有 metrics 陣列，能組合記憶體與自訂指標。HPA 接手後，Deployment 的 replicas 由它決定，手動改會被蓋掉。',
+        hint: '要寫 metrics 陣列，得選較新的 API 版本。',
+      },
+    ],
+    realWorld: 'kubectl get hpa web --watch',
+  },
+  {
+    id: 'vpa',
+    order: 26,
+    area: 4,
+    title: 'VPA 與 in-place resize',
+    color: 'red',
+    partName: '調壓閥',
+    blueprintFocus: ['pod'],
+    story: [
+      '有些皮克敏的背包總是太大或太小。歐利馬不想多生，只想幫每隻換合身的背包。',
+      '這次調的是每一隻的飯量，不是隻數。合身的皮克敏才扛得動調壓閥。',
+    ],
+    teach: [
+      {
+        text: 'VPA 依歷史用量建議或調整 requests（limits 依比例跟著調）。HPA 增減 Pod 數量，VPA 調整每個 Pod 的大小。',
+      },
+      {
+        text: 'VPA 不是內建資源，要另外安裝 Kubernetes autoscaler 專案的元件。updateMode 決定它做到哪一步。',
+        yaml: 'apiVersion: autoscaling.k8s.io/v1\nkind: VerticalPodAutoscaler\nmetadata:\n  name: web\nspec:\n  targetRef:\n    apiVersion: apps/v1\n    kind: Deployment\n    name: web\n  updatePolicy:\n    updateMode: "Off"',
+      },
+      {
+        text: 'Off 只給建議；Initial 只在建立 Pod 時套用；Recreate 驅逐重建。Auto 已棄用。InPlaceOrRecreate 會先試原地調整。',
+      },
+      {
+        text: 'in-place Pod resize 在 1.33 進入 beta、1.35 正式 GA：透過 resize 子資源改 CPU、記憶體，不必重建 Pod。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'diagnose',
+        prompt: '想先看 VPA 建議多少，完全不動正在跑的 Pod。updateMode 選哪個？',
+        options: ['Off', 'Initial', 'Recreate', 'Auto'],
+        answer: 0,
+        explain: 'Off 只把建議寫進 VPA 的 status，用 kubectl describe vpa 查看。先跑一陣子 Off 確認建議合理，再改成 Initial、Recreate 或 InPlaceOrRecreate。',
+        hint: '要的是「只看，不動手」。',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'web 已經用 HPA 依 CPU 使用率擴縮。再讓 VPA 以 Recreate 自動調 CPU requests，會怎樣？',
+        options: [
+          '互相干擾：VPA 改了 requests，使用率跟著變，HPA 隨之亂擴縮',
+          '完全沒問題，兩者會自動協調',
+          'HPA 會被自動停用',
+          'VPA 只調 limits，不影響 HPA',
+        ],
+        answer: 0,
+        explain: 'HPA 的使用率以 requests 為分母，VPA 一改 requests，百分比就跳動。常見做法：HPA 改用自訂指標，或 VPA 只開 Off 當參考。',
+        hint: '回想 HPA 的使用率是除以什麼算出來的。',
+      },
+    ],
+    realWorld: 'kubectl describe vpa web',
+  },
+  {
+    id: 'rbac',
+    order: 27,
+    area: 5,
+    title: 'RBAC',
+    color: 'yellow',
+    partName: '門禁卡',
+    blueprintFocus: ['sa', 'role', 'rb'],
+    story: [
+      '最終試煉的入口有一道閘門，只有拿到門禁卡的皮克敏才能通過。',
+      '黃皮克敏負責通訊。歐利馬要決定誰能看、誰能改，誰什麼都不能碰。',
+    ],
+    teach: [
+      {
+        text: 'RBAC 決定「誰」能對「哪些資源」做「哪些動作」。權限只能加，不能扣；沒給的一律拒絕。',
+      },
+      {
+        text: 'Role 是一張權限清單，只在自己的 Namespace 有效。要跨整座叢集，改用 ClusterRole。',
+        yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  name: pod-reader\n  namespace: web\nrules:\n- apiGroups: [""]\n  resources: [pods]\n  verbs: [get, list, watch]',
+      },
+      {
+        text: 'RoleBinding 用 roleRef 指向 Role，用 subjects 指定給誰。roleRef 建立後不能改，要換只能刪掉重建。',
+      },
+      {
+        text: 'Pod 用 spec.serviceAccountName 指定身分，沒寫就用 default。用 kubectl auth can-i 驗證權限。',
+      },
+    ],
+    tasks: [
+      {
+        type: 'connect',
+        prompt: '把通行證接起來：RoleBinding 指向 Role 與 ServiceAccount，ServiceAccount 再把身分交給 Pod。',
+        nodes: ['role', 'rb', 'sa', 'pod'],
+        edges: [
+          { from: 'rb', to: 'role', kind: 'ref' },
+          { from: 'rb', to: 'sa', kind: 'ref' },
+          { from: 'sa', to: 'pod', kind: 'ref' },
+        ],
+        explain: '三者都是參照，沒有擁有關係：刪掉 RoleBinding，Role 和 ServiceAccount 還在，只是權限斷了。Role 本身不指名任何人，要靠 RoleBinding 才生效。',
+        hint: 'Role 只是清單，誰把清單和身分連在一起？',
+      },
+      {
+        type: 'fill',
+        prompt: '把 Role pod-reader 綁給 ServiceAccount web。',
+        yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: web-read\n  namespace: web\nsubjects:\n- kind: ___1___\n  name: web\n  namespace: web\nroleRef:\n  apiGroup: rbac.authorization.k8s.io\n  kind: ___2___\n  name: pod-reader',
+        chips: ['ServiceAccount', 'Role', 'Pod', 'RoleBinding', 'ClusterRoleBinding'],
+        answer: ['ServiceAccount', 'Role'],
+        explain: 'subjects 可以是 User、Group 或 ServiceAccount，ServiceAccount 要寫 namespace。roleRef 也能指向 ClusterRole，權限仍只在這個 Namespace 生效。',
+        hint: '一格填「身分」的種類，一格填「權限清單」的種類。',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'web 只綁了上一題的 pod-reader。這行輸出代表什麼？',
+        output: '$ kubectl auth can-i delete pods --as=system:serviceaccount:web:web -n web\nno',
+        options: [
+          'ServiceAccount web 沒有刪除 Pod 的權限，因為 Role 的 verbs 沒有 delete',
+          'ServiceAccount web 不存在',
+          'Namespace web 裡沒有任何 Pod',
+          'kubectl 的 context 設錯了',
+        ],
+        answer: 0,
+        explain: 'can-i 只回 yes 或 no，不會真的執行動作，適合上線前檢查。pod-reader 只給 get、list、watch，要刪除就得在 verbs 加 delete。最小權限：只給剛好夠用的。',
+        hint: '回頭看 pod-reader 的 verbs 列了哪些動作。',
+      },
+    ],
+    realWorld: 'kubectl auth can-i list pods --as=system:serviceaccount:web:web -n web',
+  },
+  {
+    id: 'pod-security',
+    order: 28,
+    area: 5,
+    title: 'Pod Security Admission 與 securityContext',
+    color: 'red',
+    partName: '防護罩',
+    blueprintFocus: ['ns', 'pod'],
+    story: [
+      '洞窟深處瀰漫毒氣。沒穿防護裝的皮克敏，一進去就會被擋下來。',
+      '紅皮克敏排好隊。歐利馬要先替每隻罩上防護罩，扣好安全扣。',
+    ],
+    teach: [
+      {
+        text: 'PodSecurityPolicy 在 1.25 已移除。改用內建的 Pod Security Admission：在 Namespace 貼 label。',
+      },
+      {
+        text: '三個等級：privileged 不限制；baseline 擋已知的提權做法；restricted 最嚴格，要求強化設定。',
+        yaml: 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: web\n  labels:\n    pod-security.kubernetes.io/enforce: restricted\n    pod-security.kubernetes.io/warn: restricted',
+      },
+      {
+        text: '三種模式：enforce 違規就拒絕建立 Pod；warn 只回警告給使用者；audit 寫進稽核日誌。三者可設不同等級。',
+      },
+      {
+        text: 'restricted 要求非 root、禁提權、丟掉所有 capabilities、seccomp 用 RuntimeDefault 或 Localhost。',
+        yaml: 'securityContext:\n  runAsNonRoot: true\n  allowPrivilegeEscalation: false\n  capabilities:\n    drop: ["ALL"]\n  seccompProfile:\n    type: RuntimeDefault',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '讓 Namespace web 直接拒絕不符最嚴格等級的 Pod。',
+        yaml: 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: web\n  labels:\n    pod-security.kubernetes.io/___1___: ___2___',
+        chips: ['enforce', 'warn', 'restricted', 'baseline', 'privileged'],
+        answer: ['enforce', 'restricted'],
+        explain: 'enforce 只檢查新建立的 Pod，已在跑的不會被趕走。可以再加 enforce-version 釘住版本，避免叢集升級後規則悄悄變嚴。',
+        hint: '要「擋下來」，不是「提醒」；要最嚴格的那一級。',
+      },
+      {
+        type: 'diagnose',
+        prompt: '想先在 kubectl apply 時看到哪些 Pod 會違規，但暫時不擋部署。Namespace 該加哪個 label？',
+        options: [
+          'pod-security.kubernetes.io/enforce: restricted',
+          'pod-security.kubernetes.io/warn: restricted',
+          'pod-security.kubernetes.io/audit: restricted',
+          'pod-security.kubernetes.io/enforce: privileged',
+        ],
+        answer: 1,
+        explain: 'warn 把警告直接回給執行 kubectl 的人；audit 只寫進 API server 的稽核日誌，終端機看不到。常見做法：先開 warn 與 audit，清完違規再開 enforce。',
+        hint: '三種模式裡，哪一種的訊息會出現在你的終端機？',
+      },
+      {
+        type: 'fill',
+        prompt: '補上 restricted 要求的兩個欄位，讓這個 Pod 能進入 web。',
+        yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginxinc/nginx-unprivileged:1.27\n    securityContext:\n      ___1___: true\n      ___2___: false\n      capabilities:\n        drop: ["ALL"]\n      seccompProfile:\n        type: RuntimeDefault',
+        chips: ['runAsNonRoot', 'allowPrivilegeEscalation', 'runAsUser', 'privileged', 'readOnlyRootFilesystem'],
+        answer: ['runAsNonRoot', 'allowPrivilegeEscalation'],
+        explain: 'runAsNonRoot 要求映像檔真的用非 root 使用者跑，否則 kubelet 拒絕啟動容器；所以這裡換成 nginx-unprivileged。privileged: false 只過得了 baseline。',
+        hint: '一個管「用誰的身分跑」，一個管「能不能拿到更多權限」。',
+      },
+    ],
+    realWorld: 'kubectl label --dry-run=server --overwrite ns web pod-security.kubernetes.io/enforce=restricted',
+  },
+  {
+    id: 'helm',
+    order: 29,
+    area: 5,
+    title: 'Helm 與 Kustomize',
+    color: 'blue',
+    partName: '機械臂',
+    blueprintFocus: ['helm'],
+    story: [
+      '最後要裝上機械臂，零件一大批。歐利馬不想一個一個搬，想把整套打包好。',
+      '藍皮克敏扛來一本組裝手冊：同一份藍圖，換幾個參數就能用在不同地方。',
+    ],
+    teach: [
+      {
+        text: 'Helm 是 Kubernetes 的套件管理工具。chart 是一包 YAML 樣板，values.yaml 放可調整的值，裝進叢集的實例叫 release。',
+      },
+      {
+        text: '樣板用 {{ .Values.xxx }} 讀 values。換環境只要換一份 values 檔，樣板不用動。',
+        yaml: '# values.yaml\nreplicaCount: 3\nimage:\n  tag: "1.27"\n\n# templates/deployment.yaml（節錄）\nspec:\n  replicas: {{ .Values.replicaCount }}',
+      },
+      {
+        text: 'helm upgrade --install 沒裝過就安裝、裝過就升級。每次都記一個 revision，出錯用 helm rollback 退回。',
+      },
+      {
+        text: 'Kustomize 不用樣板：base 放共用 YAML，overlays 依環境疊加修改。kubectl 內建，用 kubectl apply -k。',
+        yaml: '# overlays/prod/kustomization.yaml\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n- ../../base\nreplicas:\n- name: web\n  count: 5',
+      },
+    ],
+    tasks: [
+      {
+        type: 'match',
+        prompt: '這些東西各屬於哪個工具？',
+        items: ['Chart.yaml', 'values.yaml', '{{ .Values.replicaCount }}', 'helm rollback', 'overlays/prod', 'kustomization.yaml', 'kubectl apply -k'],
+        buckets: ['Helm', 'Kustomize'],
+        answer: [0, 0, 0, 0, 1, 1, 1],
+        explain: 'Helm 靠樣板加 values 產生 YAML，還會記錄 release 歷史；Kustomize 直接疊加修改原始 YAML，沒有樣板語法，也沒有 release 概念。兩者也能混用。',
+        hint: '有大括號樣板、有版本紀錄的是一邊；靠目錄疊加的是另一邊。',
+      },
+      {
+        type: 'fill',
+        prompt: '第一次把 chart 裝成 release web，之後改了 values 再升級。',
+        yaml: '# 第一次安裝\nhelm ___1___ web ./chart -f ___2___ -n web\n\n# 改了 values 之後\nhelm ___3___ web ./chart -f values.yaml -n web',
+        chips: ['install', 'values.yaml', 'upgrade', 'Chart.yaml', 'create', 'apply'],
+        answer: ['install', 'values.yaml', 'upgrade'],
+        explain: 'Chart.yaml 描述 chart 本身的名稱與版本，不是給 -f 用的設定值。CI 裡常直接寫 helm upgrade --install，第一次和之後都用同一行。',
+        hint: '兩份 YAML：一份描述 chart 自己，一份留給使用者覆寫。',
+      },
+      {
+        type: 'diagnose',
+        prompt: 'revision 2 上線後 Pod 一直 CrashLoopBackOff。要退回 revision 1，用哪個指令？',
+        output: '$ helm history web -n web\nREVISION  UPDATED                   STATUS      CHART      APP VERSION  DESCRIPTION\n1         Sat Oct 24 10:02:11 2026  superseded  web-0.1.0  1.0          Install complete\n2         Sat Oct 24 11:15:40 2026  deployed    web-0.2.0  1.1          Upgrade complete',
+        options: [
+          'helm rollback web 1 -n web',
+          'helm uninstall web -n web',
+          'kubectl rollout undo deploy/web -n web',
+          'helm install web ./chart -n web',
+        ],
+        answer: 0,
+        explain: 'rollback 會產生新的 revision 3，內容等於 revision 1。用 kubectl rollout undo 只退 Deployment，Helm 的紀錄還停在 revision 2，下次升級又會蓋回去。',
+        hint: '用同一個工具退版，紀錄才對得起來。',
+      },
+    ],
+    realWorld: 'helm upgrade --install web ./chart -f values.yaml -n web',
+  },
+  {
+    id: 'final-deploy',
+    order: 30,
+    area: 5,
+    title: '總關：從零部署',
+    color: 'red',
+    partName: '艦橋核心',
+    final: true,
+    blueprintFocus: ['ns', 'deploy', 'svc', 'gw', 'route', 'cm', 'secret', 'sts', 'pvc', 'hpa', 'sa'],
+    story: [
+      '最後一個零件「艦橋核心」就在眼前……太空船幾乎完工，只差引擎點火。',
+      '點火條件：把一整套服務從零部署上船。歐利馬，帶著皮克敏，一步一步來，然後回家！',
+    ],
+    teach: [
+      {
+        text: '目標架構三層：web 接 Gateway 進來的流量；api 讀 ConfigMap 與 Secret；db 用 StatefulSet 加 PVC 存資料。',
+      },
+      {
+        text: '部署順序看相依：先 Namespace，再設定與身分（ConfigMap、Secret、ServiceAccount），然後工作負載，最後接上入口與 HPA。',
+      },
+      {
+        text: '每答對一步，YAML 會累積成「已部署 manifest」。實務上把它們存成一個目錄，一次 kubectl apply -f 整個目錄。',
+        yaml: '# manifests/\n#   00-namespace.yaml   Namespace shop\n#   10-config.yaml      ConfigMap、Secret\n#   20-rbac.yaml        ServiceAccount、Role、RoleBinding\n#   30-web.yaml         Deployment、Service\n#   40-api.yaml         Deployment\n#   50-db.yaml          headless Service、StatefulSet\n#   60-gateway.yaml     Gateway、HTTPRoute\n#   70-hpa.yaml         HPA',
+      },
+    ],
+    tasks: [
+      {
+        type: 'fill',
+        prompt: '第一步：開一個房間。建立 Namespace shop，之後所有物件都放進去。',
+        yaml: 'apiVersion: v1\nkind: ___1___\nmetadata:\n  name: ___2___',
+        chips: ['Namespace', 'shop', 'Project', 'default', 'web'],
+        answer: ['Namespace', 'shop'],
+        explain: 'Namespace 是整套服務的外框，後面每個物件的 metadata.namespace 都寫 shop。它要最先存在，否則其他物件 apply 時會出現 namespaces "shop" not found。',
+        hint: 'kind 寫物件種類；名稱照題目說的房間名。',
+        yamlSnippet: 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: shop',
+      },
+      {
+        type: 'slider',
+        prompt: '前台 web 跑 nginx:1.27。平常 2 隻就夠，但要「倒一隻也照常撐住」。把洋蔥拉到對的數量。',
+        label: 'replicas',
+        min: 0,
+        max: 6,
+        step: 1,
+        answer: 3,
+        scene: 'onion',
+        explain: 'web Deployment 是架構最前面的工作負載，Gateway 進來的流量最後都落在這幾個 Pod。容器先寫好 requests.cpu，後面的 HPA 才算得出 CPU 使用率。',
+        hint: '平常需要的數量，再多留一隻備援。',
+        yamlSnippet: 'apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web, namespace: shop}\nspec:\n  replicas: 3\n  selector: {matchLabels: {app: web}}\n  template:\n    metadata: {labels: {app: web}}\n    spec:\n      containers:\n      - name: web\n        image: nginx:1.27\n        ports: [{containerPort: 80}]\n        resources: {requests: {cpu: 100m}}',
+      },
+      {
+        type: 'fill',
+        prompt: '幫 web 掛門牌。Service 用 selector 找到 web 的 Pod，再把流量轉到 nginx 監聽的埠。',
+        yaml: '# web 容器：nginx:1.27，containerPort: 80\napiVersion: v1\nkind: Service\nmetadata: {name: web, namespace: shop}\nspec:\n  selector:\n    app: ___1___\n  ports:\n  - port: 80\n    targetPort: ___2___',
+        chips: ['web', '80', '8080', 'shop', 'nginx'],
+        answer: ['web', '80'],
+        explain: 'Service 是 web 的固定入口，下一步的 HTTPRoute 會指向它。targetPort 要等於容器真的在聽的埠；寫成 8080 時 Endpoints 照樣有，連線卻會被拒絕。',
+        hint: 'selector 對 Pod 的 labels；targetPort 對容器的 containerPort。',
+        yamlSnippet: 'apiVersion: v1\nkind: Service\nmetadata: {name: web, namespace: shop}\nspec:\n  selector: {app: web}\n  ports: [{port: 80, targetPort: 80}]',
+      },
+      {
+        type: 'connect',
+        prompt: '架起大門 shop-gw。把流量從叢集外一路接到 web 的 Pod。',
+        nodes: ['internet', 'gw', 'route', 'svc', 'pod'],
+        edges: [
+          { from: 'internet', to: 'gw', kind: 'ref' },
+          { from: 'gw', to: 'route', kind: 'ref' },
+          { from: 'route', to: 'svc', kind: 'ref' },
+          { from: 'svc', to: 'pod', kind: 'ref' },
+        ],
+        explain: 'Gateway 是整套服務唯一的對外入口，流量依序經 HTTPRoute、Service 到 Pod，四段都是參照。Gateway 要有對應的 GatewayClass 與控制器，大門才會真的打開。',
+        hint: '從叢集外出發，一關一關往裡走，最後落在皮克敏身上。',
+        yamlSnippet: 'apiVersion: gateway.networking.k8s.io/v1\nkind: Gateway\nmetadata: {name: shop-gw, namespace: shop}\nspec:\n  gatewayClassName: example\n  listeners:\n  - {name: http, protocol: HTTP, port: 80}',
+      },
+      {
+        type: 'fill',
+        prompt: '寫路標 HTTPRoute：往上掛到大門 shop-gw，往下把流量交給 Service web。',
+        yaml: '# Gateway: shop-gw\n# Service: web (port: 80)\napiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata: {name: web, namespace: shop}\nspec:\n  ___1___: [{name: shop-gw}]\n  rules:\n  - backendRefs: [{name: ___2___, port: 80}]',
+        chips: ['parentRefs', 'gatewayRef', 'web', 'shop-gw', 'nginx'],
+        answer: ['parentRefs', 'web'],
+        explain: 'HTTPRoute 是大門和 web 之間的路標：parentRefs 掛到 Gateway，backendRefs 指向 Service 名稱與 port。舊作法是 Ingress，新專案改用 Gateway API。',
+        hint: '一個欄位往上掛到大門，另一個往下指到門牌。',
+        yamlSnippet: 'apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata: {name: web, namespace: shop}\nspec:\n  parentRefs: [{name: shop-gw}]\n  rules:\n  - backendRefs: [{name: web, port: 80}]',
+      },
+      {
+        type: 'match',
+        prompt: '輪到後台 api。把它要讀的設定分到 ConfigMap 或 Secret。',
+        items: ['LOG_LEVEL=info', 'DB_HOST=db-0.db.shop.svc.cluster.local', 'POSTGRES_PASSWORD', 'PAYMENT_TOKEN'],
+        buckets: ['ConfigMap api-config', 'Secret shop-secret'],
+        answer: [0, 0, 1, 1],
+        explain: 'api 是中間層，設定從 Pod 外部注入：一般值放 ConfigMap，密碼與 token 放 Secret。DB_HOST 指向 db-0.db，正是後面 StatefulSet 加 headless Service 給的固定名字。',
+        hint: '問自己：這個值被別人看到，會不會出事？',
+        yamlSnippet: 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: api-config, namespace: shop}\ndata:\n  LOG_LEVEL: info\n  DB_HOST: db-0.db.shop.svc.cluster.local',
+      },
+      {
+        type: 'fill',
+        prompt: '把密碼裝進 Secret shop-secret。你想直接寫明文，讓 API server 幫你轉成 base64。',
+        yaml: 'apiVersion: v1\nkind: ___1___\nmetadata: {name: shop-secret, namespace: shop}\ntype: Opaque\n___2___:\n  POSTGRES_PASSWORD: change-me\n  PAYMENT_TOKEN: tok-demo-123',
+        chips: ['Secret', 'ConfigMap', 'stringData', 'data', 'secretData'],
+        answer: ['Secret', 'stringData'],
+        explain: 'shop-secret 給 api 和 db 共用。stringData 收明文，寫入時併進 data 並以 base64 存放。base64 不是加密：要開 etcd 靜態加密，也別把真密碼推進 Git。',
+        hint: '兩個候選欄位，一個要你自己先編碼，另一個不用。',
+        yamlSnippet: 'apiVersion: v1\nkind: Secret\nmetadata: {name: shop-secret, namespace: shop}\ntype: Opaque\nstringData:\n  POSTGRES_PASSWORD: change-me\n  PAYMENT_TOKEN: tok-demo-123',
+      },
+      {
+        type: 'fill',
+        prompt: '讓 api 一次把 api-config 與 shop-secret 的所有鍵都變成環境變數。',
+        yaml: '# api Deployment（節錄）\napiVersion: apps/v1\nkind: Deployment\nmetadata: {name: api, namespace: shop}\nspec:\n  template:\n    spec:\n      serviceAccountName: api\n      containers:\n      - name: api\n        image: example/shop-api:1.0\n        envFrom:\n        - ___1___: {name: api-config}\n        - ___2___: {name: shop-secret}',
+        chips: ['configMapRef', 'secretRef', 'configMapKeyRef', 'secretKeyRef', 'valueFrom'],
+        answer: ['configMapRef', 'secretRef'],
+        explain: 'api Deployment 用 envFrom 吃進整份設定，這就是 ConfigMap、Secret 與 Pod 的參照關係。環境變數只在容器啟動時讀一次，改了設定要重啟 Pod 才生效。',
+        hint: '整份吃進來用 envFrom；名稱裡帶 Key 的只拿單一個鍵。',
+        yamlSnippet: 'apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: api, namespace: shop}\nspec:\n  selector: {matchLabels: {app: api}}\n  template:\n    metadata: {labels: {app: api}}\n    spec:\n      serviceAccountName: api\n      containers:\n      - name: api\n        image: example/shop-api:1.0\n        envFrom:\n        - configMapRef: {name: api-config}\n        - secretRef: {name: shop-secret}',
+      },
+      {
+        type: 'connect',
+        prompt: '輪到資料庫 db。它需要固定名字和自己的儲存空間。把管理鏈和儲存鏈連起來。',
+        nodes: ['sts', 'pod', 'pvc', 'pv'],
+        edges: [
+          { from: 'sts', to: 'pod', kind: 'own' },
+          { from: 'pvc', to: 'pv', kind: 'own' },
+        ],
+        explain: 'db 是架構最底層。StatefulSet 直接擁有 Pod，名稱固定為 db-0；PVC 綁定 PV 保存資料。再配上 clusterIP: None 的 headless Service db，api 就能用 db-0.db 找到它。',
+        hint: '這裡少了 ReplicaSet 那一層。儲存鏈是「申請單」指向「實際空間」。',
+        yamlSnippet: 'apiVersion: v1\nkind: Service\nmetadata: {name: db, namespace: shop}\nspec:\n  clusterIP: None\n  selector: {app: db}\n  ports: [{port: 5432}]',
+      },
+      {
+        type: 'fill',
+        prompt: '補上 db 的 StatefulSet：對上 headless Service，並讓每個 Pod 自動申請一張自己的 PVC。',
+        yaml: 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: db, namespace: shop}\nspec:\n  serviceName: ___1___\n  selector: {matchLabels: {app: db}}\n  template:\n    metadata: {labels: {app: db}}\n    spec:\n      containers:\n      - name: db\n        image: postgres:17\n        volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data, subPath: pgdata}]\n  ___2___:\n  - metadata: {name: data}',
+        chips: ['db', 'volumeClaimTemplates', 'volumes', 'web', 'persistentVolumeClaim'],
+        answer: ['db', 'volumeClaimTemplates'],
+        explain: 'volumeClaimTemplates 幫 db-0 建出 PVC data-db-0。Pod 重建時依名字掛回同一張 PVC，資料不會丟。刪除或縮容 StatefulSet 時，PVC 預設保留。',
+        hint: 'serviceName 填上一步那個 headless Service；儲存要每個 Pod 各一張，選會自動複製的欄位。',
+        yamlSnippet: 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata: {name: db, namespace: shop}\nspec:\n  serviceName: db\n  selector: {matchLabels: {app: db}}\n  template:\n    metadata: {labels: {app: db}}\n    spec:\n      containers:\n      - name: db\n        image: postgres:17\n        env: [{name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: shop-secret, key: POSTGRES_PASSWORD}}}]\n        volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data, subPath: pgdata}]\n  volumeClaimTemplates: [{metadata: {name: data}, spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}}]',
+      },
+      {
+        type: 'slider',
+        prompt: 'web 交給 HPA 自動調整：minReplicas 3，目標 CPU 70%。壓測：每隻 web 在 CPU 70% 時約撐 200 rps，尖峰約 1800 rps。maxReplicas 至少要幾隻？',
+        label: 'maxReplicas',
+        min: 1,
+        max: 15,
+        step: 1,
+        answer: 9,
+        scene: 'onion',
+        explain: 'HPA 掛在 web Deployment 上，依 CPU 使用率在 3～9 隻之間調整，指標來自 metrics-server。交給 HPA 後常把 Deployment 的 replicas 拿掉，免得每次 apply 都蓋回 3。',
+        hint: '尖峰總量除以每隻能撐的量。',
+        yamlSnippet: 'apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata: {name: web, namespace: shop}\nspec:\n  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: web}\n  minReplicas: 3\n  maxReplicas: 9\n  metrics:\n  - type: Resource\n    resource:\n      name: cpu\n      target: {type: Utilization, averageUtilization: 70}',
+      },
+      {
+        type: 'connect',
+        prompt: 'api 要用 API 讀 ConfigMap 做熱更新。給它身分 api，再用 RoleBinding 綁上只讀 configmaps 的 Role。',
+        nodes: ['role', 'rb', 'sa', 'pod'],
+        edges: [
+          { from: 'rb', to: 'role', kind: 'ref' },
+          { from: 'rb', to: 'sa', kind: 'ref' },
+          { from: 'sa', to: 'pod', kind: 'ref' },
+        ],
+        explain: 'RBAC 是整套服務的權限層，api Pod 用 serviceAccountName 帶著 SA。SA 不存在時 Pod 建不起來，ReplicaSet 會一直重試，所以實務上 SA 比 Deployment 先部署。',
+        hint: 'Role 只是清單。誰把清單和身分綁在一起？身分又跟著誰出門？',
+        yamlSnippet: 'apiVersion: v1\nkind: ServiceAccount\nmetadata: {name: api, namespace: shop}\n---\napiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata: {name: config-reader, namespace: shop}\nrules:\n- {apiGroups: [""], resources: [configmaps], verbs: [get, list, watch]}\n---\napiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata: {name: api-config-reader, namespace: shop}\nsubjects: [{kind: ServiceAccount, name: api, namespace: shop}]\nroleRef: {kind: Role, name: config-reader, apiGroup: rbac.authorization.k8s.io}',
+      },
+      {
+        type: 'diagnose',
+        prompt: '十幾份 YAML 都存進 manifests/ 目錄了。哪個指令能一次把整個目錄部署上去？',
+        options: [
+          'kubectl apply -f ./manifests/',
+          'kubectl apply ./manifests/',
+          'kubectl run shop --image=./manifests/',
+          'kubectl get -f ./manifests/',
+        ],
+        answer: 0,
+        explain: 'apply -f 接目錄會依檔名順序套用，所以常用 00-namespace.yaml 這類前綴讓 Namespace 先建。加 -R 連子目錄；有 kustomization.yaml 時改用 kubectl apply -k。',
+        hint: 'apply 要用旗標指定檔案從哪裡來。',
+        yamlSnippet: '# $ kubectl apply -f ./manifests/\n# namespace/shop created\n# configmap/api-config created\n# secret/shop-secret created\n# serviceaccount/api created\n# role.rbac.authorization.k8s.io/config-reader created\n# rolebinding.rbac.authorization.k8s.io/api-config-reader created\n# deployment.apps/web created\n# service/web created\n# deployment.apps/api created\n# service/db created\n# statefulset.apps/db created\n# gateway.gateway.networking.k8s.io/shop-gw created\n# httproute.gateway.networking.k8s.io/web created\n# horizontalpodautoscaler.autoscaling/web created',
+      },
+    ],
+    realWorld: 'kubectl apply -f ./manifests/',
+  },
+];
+
+if (typeof module !== 'undefined') module.exports = { LEVELS };
+
+/* data/blueprint.js */
+// 太空船藍圖（spec §6）：Kubernetes 拓撲圖的節點、群組框與連線。
+// Group = { id, label, x, y, w, h, style:'dashed'|'soft'|'solid', parent?: string }
+// Node  = { id, abbr, label, x, y /* 中心點 */, group?: string, outside?: 'left'|'right',
+//           color:'red'|'yellow'|'blue'|'grey', unlockLevel: string /* levelId */,
+//           blurb: string, yaml: string /* ≤ 15 行 */, cmd: string }
+// 名稱畫在六角形下方；label 與 abbr 相同（不分大小寫）時不畫名稱。
+// Edge  = { from, to, kind:'own' /* 控制／擁有，實線 */ | 'ref' /* 流量或參照，虛線 */ }
+// 座標系：viewBox 0 0 720 1100（直式）。六角形半徑 32（寬 64），節點中心間距 ≥ 100（觸控圓 r=44 不重疊）。
+const BLUEPRINT = {
+  width: 720,
+  height: 1100,
+  groups: [
+    { id: 'cluster', label: 'cluster', x: 120, y: 20, w: 480, h: 1060, style: 'dashed' },
+    { id: 'ns-web', label: 'Namespace: web', x: 140, y: 140, w: 440, h: 840, style: 'soft', parent: 'cluster' },
+    { id: 'node-1', label: 'Node 1', x: 160, y: 350, w: 300, h: 150, style: 'solid', parent: 'ns-web' },
+    { id: 'node-2', label: 'Node 2', x: 160, y: 520, w: 300, h: 150, style: 'solid', parent: 'ns-web' },
+    { id: 'node-3', label: 'Node 3', x: 160, y: 690, w: 300, h: 150, style: 'solid', parent: 'ns-web' },
+  ],
+  // 只有一個 pod 節點（在 node-1）；node-2、node-3 由 renderBlueprint 畫無 id 的 ghost pod。
+  podSlots: ['node-2', 'node-3'],
+  nodes: [
+    {
+      id: 'internet', abbr: 'net', label: 'Internet', x: 60, y: 80, outside: 'left', color: 'grey',
+      unlockLevel: 'gateway',
+      blurb: '叢集外的使用者，流量從這裡進來，先到 Gateway。',
+      yaml: '# 叢集外部，沒有 YAML\n# 流量 → Gateway → HTTPRoute → Service → Pod',
+      cmd: 'curl http://web.example.com/',
+    },
+    {
+      id: 'helm', abbr: 'helm', label: 'Helm', x: 60, y: 290, outside: 'left', color: 'grey',
+      unlockLevel: 'helm',
+      blurb: '把一整包 YAML 打包成 chart，一個指令安裝或升級。',
+      yaml: '# Chart.yaml\napiVersion: v2\nname: web\nversion: 0.1.0\nappVersion: "1.0"',
+      cmd: 'helm install web ./web-chart -n web',
+    },
+    {
+      id: 'gw', abbr: 'gw', label: 'Gateway', x: 190, y: 80, group: 'cluster', color: 'blue',
+      unlockLevel: 'gateway',
+      blurb: '叢集的大門：對外開一個入口，接住外部流量。',
+      yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: Gateway\nmetadata:\n  name: web-gw\nspec:\n  gatewayClassName: example\n  listeners:\n  - name: http\n    protocol: HTTP\n    port: 80',
+      cmd: 'kubectl get gateway -A',
+    },
+    {
+      id: 'metrics', abbr: 'mtr', label: 'metrics-server', x: 530, y: 80, group: 'cluster', color: 'grey',
+      unlockLevel: 'metrics',
+      blurb: '收集每個 Pod 的 CPU 與記憶體用量，HPA 和 kubectl top 靠它。',
+      yaml: '# 通常用官方 manifest 安裝\n# kubectl apply -f components.yaml',
+      cmd: 'kubectl top pod -n web',
+    },
+    {
+      id: 'route', abbr: 'route', label: 'HTTPRoute', x: 300, y: 200, group: 'ns-web', color: 'blue',
+      unlockLevel: 'gateway',
+      blurb: '路由規則：哪個網址路徑要轉給哪個 Service。',
+      yaml: 'apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: web\nspec:\n  parentRefs:\n  - name: web-gw\n  rules:\n  - backendRefs:\n    - name: web\n      port: 80',
+      cmd: 'kubectl get httproute -n web',
+    },
+    {
+      id: 'svc', abbr: 'svc', label: 'Service', x: 200, y: 200, group: 'ns-web', color: 'blue',
+      unlockLevel: 'service',
+      blurb: '固定的門牌：用 selector 找到 Pod，Pod 換了也找得到。',
+      yaml: 'apiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  selector:\n    app: web\n  ports:\n  - port: 80\n    targetPort: 8080',
+      cmd: 'kubectl get svc,endpoints -n web',
+    },
+    {
+      id: 'hpa', abbr: 'hpa', label: 'HPA', x: 430, y: 200, group: 'ns-web', color: 'red',
+      unlockLevel: 'hpa',
+      blurb: '看 CPU 用量自動調整 Deployment 的 replicas。',
+      yaml: 'apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: web\nspec:\n  scaleTargetRef:\n    apiVersion: apps/v1\n    kind: Deployment\n    name: web\n  minReplicas: 2\n  maxReplicas: 6',
+      cmd: 'kubectl get hpa -n web',
+    },
+    {
+      id: 'ns', abbr: 'ns', label: 'Namespace', x: 530, y: 200, group: 'ns-web', color: 'grey',
+      unlockLevel: 'namespace',
+      blurb: '把叢集切成多個房間，名稱與權限在房間內各自獨立。',
+      yaml: 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: web',
+      cmd: 'kubectl get ns',
+    },
+    {
+      id: 'deploy', abbr: 'deploy', label: 'Deployment', x: 330, y: 290, group: 'ns-web', color: 'red',
+      unlockLevel: 'deployment',
+      blurb: '宣告「要幾個一樣的 Pod」，並負責滾動更新。',
+      yaml: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n      containers: [{ name: web, image: nginx }]',
+      cmd: 'kubectl rollout status deploy/web -n web',
+    },
+    {
+      id: 'rs', abbr: 'rs', label: 'ReplicaSet', x: 430, y: 290, group: 'ns-web', color: 'red',
+      unlockLevel: 'deployment',
+      blurb: '確保 Pod 數量等於 replicas，少了就補。由 Deployment 建立。',
+      yaml: '# 通常不手寫，由 Deployment 自動建立\napiVersion: apps/v1\nkind: ReplicaSet\nmetadata:\n  name: web-7d9c\nspec:\n  replicas: 3',
+      cmd: 'kubectl get rs -n web',
+    },
+    {
+      id: 'sts', abbr: 'sts', label: 'StatefulSet', x: 530, y: 290, group: 'ns-web', color: 'red',
+      unlockLevel: 'statefulset',
+      blurb: '給有狀態的 Pod 固定名字與各自的儲存空間，例如資料庫。',
+      yaml: 'apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: db\nspec:\n  serviceName: db\n  replicas: 1\n  selector:\n    matchLabels:\n      app: db\n  template:\n    metadata:\n      labels:\n        app: db',
+      cmd: 'kubectl get sts -n web',
+    },
+    {
+      id: 'pod', abbr: 'pod', label: 'Pod', x: 330, y: 425, group: 'node-1', color: 'red',
+      unlockLevel: 'pod-basics',
+      blurb: '最小的執行單位：一個或多個容器一起住在同一個 Pod。',
+      yaml: 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n  labels:\n    app: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.27',
+      cmd: 'kubectl get pod -n web -o wide',
+    },
+    {
+      id: 'cm', abbr: 'cm', label: 'ConfigMap', x: 530, y: 410, group: 'ns-web', color: 'yellow',
+      unlockLevel: 'configmap',
+      blurb: '一般設定值，用環境變數或檔案的方式給 Pod 讀。',
+      yaml: 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web-config\ndata:\n  LOG_LEVEL: info',
+      cmd: 'kubectl get cm web-config -n web -o yaml',
+    },
+    {
+      id: 'secret', abbr: 'secret', label: 'Secret', x: 530, y: 500, group: 'ns-web', color: 'yellow',
+      unlockLevel: 'secret',
+      blurb: '密碼、token 等敏感設定，用法和 ConfigMap 相同。',
+      yaml: 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: web-secret\ntype: Opaque\nstringData:\n  DB_PASSWORD: change-me',
+      cmd: 'kubectl get secret web-secret -n web',
+    },
+    {
+      id: 'pvc', abbr: 'pvc', label: 'PVC', x: 530, y: 600, group: 'ns-web', color: 'yellow',
+      unlockLevel: 'storage',
+      blurb: 'Pod 申請儲存空間的單子：要多大、什麼類型。',
+      yaml: 'apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: data\nspec:\n  accessModes: [ReadWriteOnce]\n  storageClassName: standard\n  resources:\n    requests:\n      storage: 1Gi',
+      cmd: 'kubectl get pvc -n web',
+    },
+    {
+      id: 'lr', abbr: 'lr', label: 'LimitRange', x: 530, y: 700, group: 'ns-web', color: 'grey',
+      unlockLevel: 'limitrange',
+      blurb: '幫沒寫 requests/limits 的容器補預設值，也能限制單一容器的上下限。',
+      yaml: 'apiVersion: v1\nkind: LimitRange\nmetadata:\n  name: defaults\nspec:\n  limits:\n  - type: Container\n    defaultRequest:\n      cpu: 100m\n      memory: 128Mi\n    default:\n      cpu: 500m\n      memory: 256Mi',
+      cmd: 'kubectl describe limitrange -n web',
+    },
+    {
+      id: 'quota', abbr: 'quota', label: 'ResourceQuota', x: 530, y: 800, group: 'ns-web', color: 'grey',
+      unlockLevel: 'limitrange',
+      blurb: '整個 Namespace 的資源總額度：requests、limits 與物件數量的上限。',
+      yaml: 'apiVersion: v1\nkind: ResourceQuota\nmetadata:\n  name: web-quota\nspec:\n  hard:\n    requests.cpu: "4"\n    requests.memory: 8Gi\n    limits.cpu: "8"\n    limits.memory: 16Gi\n    pods: "20"',
+      cmd: 'kubectl describe resourcequota -n web',
+    },
+    {
+      id: 'role', abbr: 'role', label: 'Role', x: 270, y: 920, group: 'ns-web', color: 'grey',
+      unlockLevel: 'rbac',
+      blurb: '一張權限清單：可以對哪些資源做哪些動作。',
+      yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  name: pod-reader\nrules:\n- apiGroups: [""]\n  resources: [pods]\n  verbs: [get, list]',
+      cmd: 'kubectl get role -n web',
+    },
+    {
+      id: 'rb', abbr: 'rb', label: 'RoleBinding', x: 370, y: 920, group: 'ns-web', color: 'grey',
+      unlockLevel: 'rbac',
+      blurb: '把 Role 綁給某個身分（例如 ServiceAccount）。',
+      yaml: 'apiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: web-read\nsubjects:\n- kind: ServiceAccount\n  name: web\nroleRef:\n  kind: Role\n  name: pod-reader\n  apiGroup: rbac.authorization.k8s.io',
+      cmd: 'kubectl auth can-i list pods --as=system:serviceaccount:web:web -n web',
+    },
+    {
+      id: 'sa', abbr: 'sa', label: 'ServiceAccount', x: 470, y: 920, group: 'ns-web', color: 'grey',
+      unlockLevel: 'rbac',
+      blurb: 'Pod 的身分證，Pod 用它呼叫 Kubernetes API。',
+      yaml: 'apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: web',
+      cmd: 'kubectl get sa -n web',
+    },
+    {
+      id: 'pv', abbr: 'pv', label: 'PV', x: 530, y: 1025, group: 'cluster', color: 'yellow',
+      unlockLevel: 'storage',
+      blurb: '實際的一塊儲存空間，和 PVC 一對一綁定。',
+      yaml: 'apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: pv-data\nspec:\n  capacity:\n    storage: 1Gi\n  accessModes: [ReadWriteOnce]\n  storageClassName: standard',
+      cmd: 'kubectl get pv',
+    },
+    {
+      id: 'sc', abbr: 'sc', label: 'StorageClass', x: 660, y: 1025, outside: 'right', color: 'yellow',
+      unlockLevel: 'storage',
+      blurb: '儲存空間的型錄：PVC 指定它，系統自動建出 PV。',
+      yaml: 'apiVersion: storage.k8s.io/v1\nkind: StorageClass\nmetadata:\n  name: standard\nprovisioner: example.com/disk\nreclaimPolicy: Delete',
+      cmd: 'kubectl get storageclass',
+    },
+  ],
+  edges: [
+    { from: 'deploy', to: 'rs', kind: 'own' },
+    { from: 'rs', to: 'pod', kind: 'own' },
+    { from: 'sts', to: 'pod', kind: 'own' },
+    { from: 'pvc', to: 'pv', kind: 'own' },
+    { from: 'pv', to: 'pvc', kind: 'own' },
+    { from: 'sc', to: 'pv', kind: 'own' },
+    { from: 'hpa', to: 'deploy', kind: 'own' },
+    { from: 'internet', to: 'gw', kind: 'ref' },
+    { from: 'gw', to: 'route', kind: 'ref' },
+    { from: 'route', to: 'svc', kind: 'ref' },
+    { from: 'svc', to: 'pod', kind: 'ref' },
+    { from: 'cm', to: 'pod', kind: 'ref' },
+    { from: 'secret', to: 'pod', kind: 'ref' },
+    { from: 'sa', to: 'pod', kind: 'ref' },
+    { from: 'rb', to: 'role', kind: 'ref' },
+    { from: 'rb', to: 'sa', kind: 'ref' },
+  ],
+};
+
+if (typeof module !== 'undefined') module.exports = { BLUEPRINT };
+
+/* engine/validate.js */
+// 關卡驗證器：validateLevel(level) -> string[]（空陣列代表合法）
+// 不可 require 任何東西（瀏覽器環境沒有 require）。
+function validateLevel(level) {
+  const errs = [];
+  const id = level && level.id;
+  const err = (m) => errs.push('[' + id + '] ' + m);
+  if (!level || typeof level !== 'object') return ['level is not an object'];
+
+  const isStr = (v) => typeof v === 'string' && v.length > 0;
+  const lines = (s) => s.split('\n').length;
+  const len = (s) => [...s].length;
+
+  if (!isStr(level.id)) err('id missing');
+  if (!Number.isInteger(level.order)) err('order must be integer');
+  if (![1, 2, 3, 4, 5].includes(level.area)) err('area must be 1..5');
+  if (!isStr(level.title)) err('title missing');
+  if (!['red', 'yellow', 'blue'].includes(level.color)) err('color must be red|yellow|blue');
+  if (!isStr(level.partName)) err('partName missing');
+  if (!Array.isArray(level.blueprintFocus) || !level.blueprintFocus.every(isStr)) err('blueprintFocus must be string[]');
+  if (!isStr(level.realWorld)) err('realWorld missing');
+
+  if (!Array.isArray(level.story)) err('story must be array');
+  else level.story.forEach((s, i) => {
+    if (!isStr(s)) err('story[' + i + '] must be string');
+    else if (len(s) > 80) err('story[' + i + '] exceeds 80 chars');
+  });
+
+  if (!Array.isArray(level.teach)) err('teach must be array');
+  else level.teach.forEach((c, i) => {
+    if (!c || !isStr(c.text)) return err('teach[' + i + '].text missing');
+    if (len(c.text) > 80) err('teach[' + i + '].text exceeds 80 chars');
+    if (c.yaml !== undefined) {
+      if (typeof c.yaml !== 'string') err('teach[' + i + '].yaml must be string');
+      else if (lines(c.yaml) > 15) err('teach[' + i + '].yaml exceeds 15 lines');
+    }
+  });
+
+  if (level.final !== undefined && typeof level.final !== 'boolean') err('final must be boolean');
+  const maxTasks = level.final === true ? 15 : 3; // 總關可串到 15 題
+  if (!Array.isArray(level.tasks) || level.tasks.length < 1 || level.tasks.length > maxTasks) {
+    err('tasks must have 1..' + maxTasks + ' items');
+  } else {
+    level.tasks.forEach((t, i) => {
+      const e = (m) => err('tasks[' + i + '] ' + m);
+      if (!t || !isStr(t.prompt)) return e('prompt missing');
+      if (!isStr(t.explain)) e('explain missing');
+      else if (len(t.explain) > 120) e('explain exceeds 120 chars');
+      if (t.hint !== undefined) {
+        if (!isStr(t.hint)) e('hint must be non-empty string');
+        else if (len(t.hint) > 80) e('hint exceeds 80 chars');
+      }
+      if (t.yamlSnippet !== undefined) {
+        if (!isStr(t.yamlSnippet)) e('yamlSnippet must be non-empty string');
+        else if (lines(t.yamlSnippet) > 15) e('yamlSnippet exceeds 15 lines');
+      }
+      if (t.type === 'fill') {
+        if (!isStr(t.yaml)) return e('yaml missing');
+        if (lines(t.yaml) > 15) e('yaml exceeds 15 lines');
+        if (!Array.isArray(t.chips) || !Array.isArray(t.answer)) return e('chips/answer must be arrays');
+        const blanks = new Set((t.yaml.match(/___\d+___/g) || []));
+        if (blanks.size !== t.answer.length) e('blank count ' + blanks.size + ' != answer count ' + t.answer.length);
+        t.answer.forEach((a) => { if (!t.chips.includes(a)) e('answer not in chips: ' + a); });
+      } else if (t.type === 'order') {
+        if (!Array.isArray(t.items) || !Array.isArray(t.answer)) return e('items/answer must be arrays');
+        const n = t.items.length;
+        const sorted = [...t.answer].sort((a, b) => a - b);
+        if (sorted.length !== n || !sorted.every((v, k) => v === k)) e('answer is not a permutation of items indexes');
+      } else if (t.type === 'diagnose') {
+        if (t.output !== undefined && !isStr(t.output)) e('output must be non-empty string'); // 選填：沒有就是純小測驗
+        if (!Array.isArray(t.options)) return e('options must be array');
+        if (!Number.isInteger(t.answer) || t.answer < 0 || t.answer >= t.options.length) e('answer out of options range');
+      } else if (t.type === 'connect') {
+        if (!Array.isArray(t.nodes) || !Array.isArray(t.edges)) return e('nodes/edges must be arrays');
+        t.edges.forEach((ed) => {
+          if (!t.nodes.includes(ed.from) || !t.nodes.includes(ed.to)) e('edge endpoint not in nodes: ' + ed.from + '->' + ed.to);
+          if (ed.kind !== 'own' && ed.kind !== 'ref') e('edge kind must be own|ref');
+        });
+        (t.rules || []).forEach((r) => {
+          if (r.kind !== 'equal' || !isStr(r.a) || !isStr(r.b) || !isStr(r.message)) e('invalid rule');
+        });
+      } else if (t.type === 'match') {
+        if (!Array.isArray(t.items) || !Array.isArray(t.buckets) || !Array.isArray(t.answer)) return e('items/buckets/answer must be arrays');
+        if (t.items.length < 1 || !t.items.every(isStr)) e('items must be non-empty string[]');
+        if (t.buckets.length < 2 || !t.buckets.every(isStr)) e('buckets must have >= 2 strings');
+        if (t.answer.length !== t.items.length) e('answer length ' + t.answer.length + ' != items ' + t.items.length);
+        t.answer.forEach((b, k) => {
+          if (!Number.isInteger(b) || b < 0 || b >= t.buckets.length) e('answer[' + k + '] out of buckets range');
+        });
+      } else if (t.type === 'slider') {
+        const num = (v) => typeof v === 'number' && Number.isFinite(v);
+        if (!isStr(t.label)) e('label missing');
+        if (!num(t.min) || !num(t.max) || !num(t.step)) return e('min/max/step must be numbers');
+        if (t.min >= t.max) e('min must be < max');
+        if (t.step <= 0) return e('step must be > 0');
+        if (t.unit !== undefined && !isStr(t.unit)) e('unit must be non-empty string');
+        if (t.scene !== undefined && t.scene !== 'onion' && t.scene !== 'bar') e('scene must be onion|bar');
+        const onStep = (v) => Math.abs((v - t.min) / t.step - Math.round((v - t.min) / t.step)) < 1e-9;
+        const inRange = (v) => num(v) && v >= t.min && v <= t.max && onStep(v);
+        const a = t.answer;
+        if (num(a)) {
+          if (!inRange(a)) e('answer must be within min..max on a step');
+          else if (a <= t.min) e('slider answer 必須大於 min');
+        } else if (a && typeof a === 'object') {
+          if (!num(a.min) || !num(a.max) || a.min > a.max) e('answer range must be {min<=max}');
+          else if (!inRange(a.min) || !inRange(a.max)) e('answer range must be within min..max on a step');
+          else if (a.min <= t.min) e('slider answer 必須大於 min');
+        } else {
+          e('answer must be number or {min,max}');
+        }
+      } else {
+        e('unknown type ' + (t && t.type));
+      }
+    });
+  }
+  return errs;
+}
+
+if (typeof module !== 'undefined') module.exports = { validateLevel };
+
+/* engine/interactions.js */
+// 互動判題引擎：純函式，不修改輸入。
+
+function applyChip(filled, slotIndex, chip) {
+  const next = filled.slice();
+  next[slotIndex] = chip;
+  return next;
+}
+
+function checkFill(task, filled) {
+  const wrong = [];
+  task.answer.forEach((ans, i) => {
+    if (filled[i] !== ans) wrong.push(i);
+  });
+  return { ok: wrong.length === 0, wrong };
+}
+
+function checkOrder(task, order) {
+  const wrong = [];
+  task.answer.forEach((ans, i) => {
+    if (order[i] !== ans) wrong.push(i);
+  });
+  return { ok: wrong.length === 0, wrong };
+}
+
+function checkDiagnose(task, choice) {
+  return { ok: choice === task.answer, explain: task.explain };
+}
+
+function checkConnect(task, edges, ctx) {
+  const context = ctx || {};
+  const key = (e) => e.from + '\u0000' + e.to;
+  const expected = new Set(task.edges.map(key));
+  const given = new Set();
+  const extra = [];
+  edges.forEach((e) => {
+    if (e.from === e.to || !expected.has(key(e))) {
+      extra.push({ from: e.from, to: e.to });
+    } else {
+      given.add(key(e));
+    }
+  });
+  const missing = task.edges.filter((e) => !given.has(key(e))).map((e) => ({ ...e }));
+  const ruleErrors = [];
+  (task.rules || []).forEach((rule) => {
+    if (rule.kind === 'equal') {
+      const a = context[rule.a];
+      const b = context[rule.b];
+      if (a === undefined || b === undefined || a !== b) ruleErrors.push(rule.message);
+    }
+  });
+  return {
+    ok: missing.length === 0 && extra.length === 0 && ruleErrors.length === 0,
+    missing,
+    extra,
+    ruleErrors,
+  };
+}
+
+function checkMatch(task, assigned) {
+  const wrong = [];
+  task.answer.forEach((ans, i) => {
+    if (assigned[i] !== ans) wrong.push(i);
+  });
+  return { ok: wrong.length === 0, wrong };
+}
+
+// 數字相等（容許浮點誤差）或落在 {min,max} 區間（含端點）
+function checkSlider(task, value) {
+  const v = Number(value);
+  const EPS = 1e-9;
+  const a = task.answer;
+  if (typeof a === 'number') return { ok: Math.abs(v - a) < EPS };
+  return { ok: v >= a.min - EPS && v <= a.max + EPS };
+}
+
+function starsFor(wrong) {
+  if (wrong === 0) return 3;
+  if (wrong <= 2) return 2;
+  return 1;
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { applyChip, checkFill, checkOrder, checkDiagnose, checkConnect, checkMatch, checkSlider, starsFor };
+}
+
+/* engine/save.js */
+// 存檔：createSave(storage) 與 unlockedCount(save, levels)
+// 不可 require 任何東西（瀏覽器環境沒有 require）。
+const SAVE_KEY = 'k8s-pikmin';
+
+function defaultSave() {
+  return { version: 1, stars: {}, lastLevel: null };
+}
+
+function createSave(storage) {
+  let state = defaultSave();
+
+  function readStorage() {
+    try {
+      const raw = storage.getItem(SAVE_KEY);
+      if (raw != null) {
+        const d = JSON.parse(raw);
+        if (d && d.version === 1 && d.stars && typeof d.stars === 'object' && !Array.isArray(d.stars)) {
+          state = {
+            version: 1,
+            stars: d.stars,
+            lastLevel: typeof d.lastLevel === 'string' ? d.lastLevel : null,
+          };
+        }
+      }
+    } catch (e) {
+      // 讀取失敗：保留目前記憶體狀態
+    }
+  }
+
+  // 只在建立時讀一次 storage；之後 load() 回傳記憶體狀態
+  function load() {
+    return state;
+  }
+
+  function persist() {
+    try {
+      storage.setItem(SAVE_KEY, JSON.stringify(state));
+    } catch (e) {
+      // 寫入失敗：保留記憶體狀態
+    }
+    return state;
+  }
+
+  function recordStars(levelId, stars) {
+    const prev = state.stars[levelId] || 0;
+    if (stars > prev) state.stars[levelId] = stars;
+    return persist();
+  }
+
+  function setLastLevel(levelId) {
+    state.lastLevel = levelId;
+    return persist();
+  }
+
+  // 通關：星數取最大值、記下 lastLevel，只寫一次 storage
+  function recordResult(levelId, stars) {
+    const prev = state.stars[levelId] || 0;
+    if (stars > prev) state.stars[levelId] = stars;
+    state.lastLevel = levelId;
+    return persist();
+  }
+
+  function reset() {
+    state = defaultSave();
+    try {
+      storage.removeItem(SAVE_KEY);
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  readStorage();
+  return { load, recordStars, setLastLevel, recordResult, reset };
+}
+
+function unlockedCount(save, levels) {
+  const sorted = levels.slice().sort((a, b) => a.order - b.order);
+  let n = 0;
+  for (const l of sorted) {
+    if ((save.stars[l.id] || 0) >= 1) n++;
+    else break;
+  }
+  return Math.min(n + 1, levels.length);
+}
+
+if (typeof module !== 'undefined') module.exports = { createSave, unlockedCount };
+
+/* engine/blueprint.js */
+// 藍圖 SVG 產生（純字串，node 可測）與手機平移縮放（純 DOM）。
+// 本檔載入時不執行任何 DOM 操作。
+
+const BP_HEX_R = 32; // 平頂六角形外接圓半徑：寬 64、高約 55
+const BP_HIT_R = 44; // 透明觸控圓半徑；完整版初始 2 倍縮放時約 44px
+const BP_INITIAL_W = 360; // 完整版初始 viewBox 寬度（2 倍縮放，置於上方中央）
+
+function bpEsc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function bpHexPoints(cx, cy, r) {
+  const pts = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI / 3) * i;
+    pts.push((cx + r * Math.cos(a)).toFixed(1) + ',' + (cy + r * Math.sin(a)).toFixed(1));
+  }
+  return pts.join(' ');
+}
+
+function bpPikminImage(cx, cy, href) {
+  // 24×24 皮克敏放在 pod 六角形左側
+  return '<image class="pikmin pixel" href="' + bpEsc(href) + '" x="' + (cx - BP_HEX_R - 32) +
+    '" y="' + (cy - 12) + '" width="24" height="24"/>';
+}
+
+// 節點名稱：畫在六角形下方。名稱與縮寫相同時不畫（避免重複，也避免被連線穿過）。
+function bpLabel(n) {
+  if (String(n.label).toLowerCase() === String(n.abbr).toLowerCase()) return '';
+  return '<text class="label" x="' + n.x + '" y="' + (n.y + BP_HEX_R + 14) + '">' + bpEsc(n.label) + '</text>';
+}
+
+// renderBlueprint(bp, { unlocked: Set<levelId>, focus?: string[], assets?: { pikmin?: string }, mini?: boolean }) -> SVG 字串
+function renderBlueprint(bp, opts) {
+  const o = opts || {};
+  const unlocked = o.unlocked || new Set();
+  const focus = new Set(o.focus || []);
+  const mini = !!o.mini;
+  const pikmin = o.assets && o.assets.pikmin;
+  const nodes = new Map(bp.nodes.map((n) => [n.id, n]));
+  const isOpen = (n) => !!n && unlocked.has(n.unlockLevel);
+  const out = [];
+
+  // mini：整張圖。完整版：寬 360 的 2 倍縮放視窗，置於上方中央，其餘靠 attachPanZoom 平移。
+  const vbW = mini ? bp.width : Math.min(BP_INITIAL_W, bp.width);
+  const vbH = mini ? bp.height : Math.round(bp.height * vbW / bp.width);
+  const vbX = mini ? 0 : (bp.width - vbW) / 2;
+  out.push('<svg xmlns="http://www.w3.org/2000/svg" class="blueprint' + (mini ? ' mini' : '') +
+    '" viewBox="' + vbX + ' 0 ' + vbW + ' ' + vbH + '" preserveAspectRatio="xMidYMin meet">');
+  out.push('<defs>' +
+    ['own', 'ref', 'focus', 'locked'].map((k) =>
+      '<marker id="bp-arrow-' + k + '" class="arrow-' + k + '" viewBox="0 0 10 10" refX="9" refY="5"' +
+      ' markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>'
+    ).join('') + '</defs>');
+
+  // 群組框：cluster ⊃ namespace ⊃ Node
+  for (const g of bp.groups) {
+    out.push('<g class="group ' + bpEsc(g.style) + '" data-group="' + bpEsc(g.id) + '">' +
+      '<rect x="' + g.x + '" y="' + g.y + '" width="' + g.w + '" height="' + g.h + '" rx="12"/>' +
+      (mini ? '' : '<text class="group-label" x="' + (g.x + 8) + '" y="' + (g.y + 18) + '">' + bpEsc(g.label) + '</text>') +
+      '</g>');
+  }
+
+  // 連線：own 實線、ref 虛線；端點縮到六角形邊緣
+  for (const e of bp.edges) {
+    const a = nodes.get(e.from);
+    const b = nodes.get(e.to);
+    if (!a || !b) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const t = (BP_HEX_R + 2) / len;
+    const isFocus = focus.has(e.from) || focus.has(e.to);
+    const isLocked = !isOpen(a) || !isOpen(b);
+    const cls = ['edge', e.kind];
+    if (isLocked) cls.push('locked');
+    if (isFocus) cls.push('focus');
+    const marker = isFocus ? 'focus' : isLocked ? 'locked' : e.kind;
+    out.push('<line class="' + cls.join(' ') + '" data-edge="' + bpEsc(e.from + '-' + e.to) + '"' +
+      ' x1="' + (a.x + dx * t).toFixed(1) + '" y1="' + (a.y + dy * t).toFixed(1) + '"' +
+      ' x2="' + (b.x - dx * t).toFixed(1) + '" y2="' + (b.y - dy * t).toFixed(1) + '"' +
+      ' marker-end="url(#bp-arrow-' + marker + ')"/>');
+  }
+
+  // ghost pod：其他 Node 框內的 pod 複本（無 data-node，不可點）
+  const pod = nodes.get('pod');
+  if (pod) {
+    const home = bp.groups.find((g) => g.id === pod.group);
+    for (const gid of bp.podSlots || []) {
+      const g = bp.groups.find((x) => x.id === gid);
+      if (!g || !home) continue;
+      const cx = pod.x - home.x + g.x;
+      const cy = pod.y - home.y + g.y;
+      const cls = 'ghost-pod' + (isOpen(pod) ? '' : ' locked');
+      out.push('<g class="' + cls + '" data-color="' + bpEsc(pod.color) + '" style="pointer-events:none">' +
+        '<polygon points="' + bpHexPoints(cx, cy, BP_HEX_R) + '"/>' +
+        (pikmin ? bpPikminImage(cx, cy, pikmin) : '') +
+        (mini ? '' : '<text class="abbr" x="' + cx + '" y="' + (cy + 5) + '">pod</text>') +
+        '</g>');
+    }
+  }
+
+  // 節點：六角形 + 縮寫 + 名稱
+  for (const n of bp.nodes) {
+    const open = isOpen(n);
+    const cls = ['node'];
+    if (!open) cls.push('locked');
+    if (focus.has(n.id)) cls.push('focus');
+    out.push('<g class="' + cls.join(' ') + '" data-node="' + bpEsc(n.id) + '" data-color="' + bpEsc(n.color) + '"' +
+      (open || !mini ? '' : ' style="pointer-events:none"') + '>' +
+      '<polygon points="' + bpHexPoints(n.x, n.y, BP_HEX_R) + '"/>' +
+      (n.id === 'pod' && pikmin ? bpPikminImage(n.x, n.y, pikmin) : '') +
+      (mini ? '' :
+        '<circle class="hit" cx="' + n.x + '" cy="' + n.y + '" r="' + BP_HIT_R + '" fill="transparent"/>' +
+        '<text class="abbr" x="' + n.x + '" y="' + (n.y + 5) + '">' + bpEsc(n.abbr) + '</text>' +
+        bpLabel(n)) +
+      '</g>');
+  }
+
+  out.push('</svg>');
+  return out.join('');
+}
+
+// attachPanZoom(svgEl) -> { reset() }：單指平移、雙指縮放（調整 viewBox）。只在瀏覽器呼叫。
+// reset() 回到 svgEl 掛上時的 viewBox（完整版即 2 倍縮放的初始視窗）。
+function attachPanZoom(svgEl) {
+  const vb0 = svgEl.getAttribute('viewBox').split(/[\s,]+/).map(Number);
+  const W = vb0[2];
+  const H = vb0[3];
+  let vb = vb0.slice();
+  const pointers = new Map();
+  let last = null; // { cx, cy, dist }
+
+  const apply = () => svgEl.setAttribute('viewBox', vb.map((v) => v.toFixed(1)).join(' '));
+  // 螢幕像素 → SVG 單位比例
+  const unitsPerPx = () => {
+    const r = svgEl.getBoundingClientRect();
+    return r.width > 0 ? Math.max(vb[2] / r.width, vb[3] / r.height) : 1;
+  };
+  const toSvg = (clientX, clientY) => {
+    const r = svgEl.getBoundingClientRect();
+    const k = unitsPerPx();
+    // preserveAspectRatio xMidYMin meet：水平置中、垂直靠上
+    const offX = (r.width - vb[2] / k) / 2;
+    return [vb[0] + (clientX - r.left - offX) * k, vb[1] + (clientY - r.top) * k];
+  };
+  const snapshot = () => {
+    const ps = Array.from(pointers.values());
+    if (ps.length === 0) return null;
+    if (ps.length === 1) return { cx: ps[0].x, cy: ps[0].y, dist: 0 };
+    const [p, q] = ps;
+    return { cx: (p.x + q.x) / 2, cy: (p.y + q.y) / 2, dist: Math.hypot(p.x - q.x, p.y - q.y) };
+  };
+
+  const onDown = (ev) => {
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    last = snapshot();
+  };
+  const onMove = (ev) => {
+    if (!pointers.has(ev.pointerId)) return;
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    const cur = snapshot();
+    if (!cur || !last) { last = cur; return; }
+    const k = unitsPerPx();
+    // 平移：中心點位移
+    vb[0] -= (cur.cx - last.cx) * k;
+    vb[1] -= (cur.cy - last.cy) * k;
+    // 縮放：以雙指中心為錨點
+    if (pointers.size >= 2 && last.dist > 0 && cur.dist > 0) {
+      const s = last.dist / cur.dist;
+      const nw = Math.min(W * 2, Math.max(W / 6, vb[2] * s));
+      const f = nw / vb[2];
+      const [ax, ay] = toSvg(cur.cx, cur.cy);
+      vb = [ax - (ax - vb[0]) * f, ay - (ay - vb[1]) * f, vb[2] * f, vb[3] * f];
+    }
+    apply();
+    last = cur;
+  };
+  const onUp = (ev) => {
+    pointers.delete(ev.pointerId);
+    last = snapshot();
+  };
+
+  svgEl.style.touchAction = 'none';
+  svgEl.addEventListener('pointerdown', onDown);
+  svgEl.addEventListener('pointermove', onMove);
+  svgEl.addEventListener('pointerup', onUp);
+  svgEl.addEventListener('pointercancel', onUp);
+  svgEl.addEventListener('pointerleave', onUp);
+
+  return {
+    reset() {
+      vb = vb0.slice();
+      pointers.clear();
+      last = null;
+      apply();
+    },
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { renderBlueprint, attachPanZoom };
+
+/* engine/sprites.js */
+// sprite 動畫播放器：frameAt / spriteStyle / mountSprite
+// 不可 require 任何東西；載入時不碰 DOM/window。
+const SHEET_DEFAULT = { w: 512, h: 136 };
+
+function frameAt(manifest, name, state, tMs) {
+  const sp = manifest[name];
+  if (!sp) throw new Error('unknown sprite: ' + name);
+  const st = sp.states[state] || sp.states.idle;
+  if (!st) throw new Error('sprite ' + name + ' has no state "' + state + '" and no idle');
+  const idx = Math.floor((tMs * sp.fps) / 1000) % st.frames;
+  return { x: st.x + idx * sp.w, y: st.y, w: sp.w, h: sp.h };
+}
+
+function spriteStyle(frame, scale, sheet) {
+  const s = sheet || SHEET_DEFAULT;
+  return 'width:' + frame.w * scale + 'px;height:' + frame.h * scale + 'px;' +
+    'background-image:var(--sprite-sheet);background-repeat:no-repeat;' +
+    'background-position:-' + frame.x * scale + 'px -' + frame.y * scale + 'px;' +
+    'background-size:' + s.w * scale + 'px ' + s.h * scale + 'px;';
+}
+
+function mountSprite(el, manifest, name, state, scale, sheet) {
+  const sh = sheet ||
+    (typeof window !== 'undefined' && window.ASSETS && window.ASSETS.sprites && window.ASSETS.sprites.sheet) ||
+    SHEET_DEFAULT;
+  const hasRaf = typeof requestAnimationFrame === 'function';
+  let cur = state;
+  let stopped = false;
+  let start = null;
+  let rafId = null;
+
+  function render(t) {
+    el.style.cssText = spriteStyle(frameAt(manifest, name, cur, t), scale, sh);
+  }
+  function tick(now) {
+    if (stopped) return;
+    if (start === null) start = now;
+    render(now - start);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  if (hasRaf) rafId = requestAnimationFrame(tick);
+  else render(0);
+
+  return {
+    setState(s) {
+      cur = s;
+      start = null;
+      if (!hasRaf) render(0);
+    },
+    stop() {
+      stopped = true;
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+    },
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { frameAt, spriteStyle, mountSprite, SHEET_DEFAULT };
+
+/* engine/flow.js */
+// 遊戲流程 reducer：純函式，不修改輸入。不可 require 任何東西（瀏覽器環境沒有 require）。
+
+function initialState(levels, save) {
+  return { screen: 'home', levelId: null, phase: 'story', cardIndex: 0, taskIndex: 0, wrong: 0, taskState: {}, returnScreen: null };
+}
+
+function freshTaskState(task) {
+  switch (task.type) {
+    case 'fill': return { filled: Array(task.answer.length).fill(null), selectedSlot: 0, feedback: null };
+    case 'order': return { sequence: [], feedback: null };
+    case 'diagnose': return { choice: null, feedback: null };
+    case 'connect': return { from: null, edges: [], feedback: null };
+    case 'match': return { assigned: Array(task.items.length).fill(null), selectedItem: null, feedback: null };
+    case 'slider': return { value: task.min, touched: false, feedback: null };
+    default: return {};
+  }
+}
+
+function reduce(state, action, ctx) {
+  const levels = ctx.levels;
+  const check = ctx.check;
+  const level = state.levelId ? levels.find((l) => l.id === state.levelId) : null;
+  const task = level && state.phase === 'task' ? level.tasks[state.taskIndex] : null;
+  const ts = state.taskState;
+  const withTs = (patch) => ({ ...state, taskState: { ...ts, ...patch } });
+  // 答對後顯示說明卡：鎖住作答，只接受 NEXT_TASK
+  const locked = !!(ts && ts.feedback && ts.feedback.ok === true);
+
+  switch (action.type) {
+    case 'START_LEVEL':
+      return { ...state, screen: 'level', levelId: action.levelId, phase: 'story', cardIndex: 0, taskIndex: 0, wrong: 0, taskState: {}, returnScreen: null };
+    case 'NEXT_CARD': {
+      if (!level) return state;
+      if (state.phase === 'story') {
+        if (state.cardIndex + 1 < level.story.length) return { ...state, cardIndex: state.cardIndex + 1 };
+        return { ...state, phase: 'teach', cardIndex: 0 };
+      }
+      if (state.phase === 'teach') {
+        if (state.cardIndex + 1 < level.teach.length) return { ...state, cardIndex: state.cardIndex + 1 };
+        return { ...state, phase: 'task', cardIndex: 0, taskIndex: 0, taskState: freshTaskState(level.tasks[0]) };
+      }
+      return state;
+    }
+    case 'CHIP':
+      if (!task || task.type !== 'fill') return state;
+      if (locked) return state;
+      return withTs({ filled: check.applyChip(ts.filled, action.slot, action.chip), feedback: null });
+    case 'PICK_ORDER': {
+      if (!task || task.type !== 'order') return state;
+      if (locked) return state;
+      const seq = ts.sequence.includes(action.index)
+        ? ts.sequence.filter((i) => i !== action.index)
+        : ts.sequence.concat(action.index);
+      return withTs({ sequence: seq, feedback: null });
+    }
+    case 'PICK_OPTION':
+      if (!task || task.type !== 'diagnose') return state;
+      if (locked) return state;
+      return withTs({ choice: action.index, feedback: null });
+    case 'PICK_NODE': {
+      if (!task || task.type !== 'connect') return state;
+      if (locked) return state;
+      if (ts.from === null) return withTs({ from: action.id, feedback: null });
+      if (action.id === ts.from) return withTs({ from: null, feedback: null }); // 再點一次起點＝取消
+      const dup = ts.edges.some((e) => e.from === ts.from && e.to === action.id);
+      const edges = dup ? ts.edges : ts.edges.concat({ from: ts.from, to: action.id });
+      return withTs({ from: null, edges, feedback: null });
+    }
+    case 'CLEAR_EDGES':
+      if (!task || task.type !== 'connect') return state;
+      if (locked) return state;
+      return withTs({ edges: [], from: null, feedback: null });
+    case 'PICK_ITEM': {
+      if (!task || task.type !== 'match') return state;
+      if (locked) return state;
+      // 再點同一項＝取消選取；點已配對的項目可重選後改桶
+      return withTs({ selectedItem: ts.selectedItem === action.index ? null : action.index, feedback: null });
+    }
+    case 'PICK_BUCKET': {
+      if (!task || task.type !== 'match') return state;
+      if (locked || ts.selectedItem === null) return state;
+      const assigned = ts.assigned.slice();
+      assigned[ts.selectedItem] = action.index;
+      return withTs({ assigned, selectedItem: null, feedback: null });
+    }
+    case 'SET_SLIDER': {
+      if (!task || task.type !== 'slider') return state;
+      if (locked) return state;
+      // clamp 到 min..max，並對齊 step（以 min 為基準）
+      const { min, max, step } = task;
+      let v = Number(action.value);
+      if (!Number.isFinite(v)) v = min;
+      v = Math.min(max, Math.max(min, v));
+      if (step > 0) {
+        v = min + Math.round((v - min) / step) * step;
+        if (v > max) v -= step;
+        v = Number(v.toFixed(10));
+      }
+      return withTs({ value: v, touched: true, feedback: null });
+    }
+    case 'SUBMIT': {
+      if (!task || locked) return state;
+      // 尚未作答完：不算錯、不揭露解說
+      const incomplete = task.type === 'fill' ? ts.filled.some((f) => f === null)
+        : task.type === 'order' ? ts.sequence.length < task.items.length
+        : task.type === 'diagnose' ? ts.choice === null
+        : task.type === 'connect' ? ts.edges.length === 0
+        : task.type === 'match' ? ts.assigned.some((a) => a === null)
+        : task.type === 'slider' ? !ts.touched : false;
+      if (incomplete) return withTs({ feedback: { ok: false, incomplete: true } });
+      let result;
+      if (task.type === 'fill') result = check.checkFill(task, ts.filled);
+      else if (task.type === 'order') result = check.checkOrder(task, ts.sequence);
+      else if (task.type === 'diagnose') result = check.checkDiagnose(task, ts.choice);
+      else if (task.type === 'match') result = check.checkMatch(task, ts.assigned);
+      else if (task.type === 'slider') result = check.checkSlider(task, ts.value);
+      else result = check.checkConnect(task, ts.edges, task.ctx || {});
+      if (!result.ok) {
+        // 答錯只給提示，不揭露說明（explain 含答案）
+        const { explain, ...detail } = result;
+        return { ...state, wrong: state.wrong + 1, taskState: { ...ts, feedback: { ...detail, ok: false, hint: task.hint || null } } };
+      }
+      // 答對：停在本題顯示說明卡，等 NEXT_TASK
+      return withTs({ feedback: { ok: true, explain: task.explain } });
+    }
+    case 'NEXT_TASK': {
+      if (!task || !locked) return state;
+      const next = state.taskIndex + 1;
+      if (next >= level.tasks.length) return { ...state, screen: 'result' };
+      return { ...state, taskIndex: next, taskState: freshTaskState(level.tasks[next]) };
+    }
+    case 'SHOW_ENDING':
+      // 只有總關（final）的結算畫面能進起飛動畫；動畫結束後 FINISH_LAUNCH 進結尾頁
+      if (state.screen !== 'result' || !level || !level.final) return state;
+      return { ...state, screen: 'launch' };
+    case 'FINISH_LAUNCH':
+      if (state.screen !== 'launch') return state;
+      return { ...state, screen: 'ending' };
+    case 'SHOW_AREA_CLEAR': {
+      // 只有「該區域最後一關（order 最大）且非 final」的結算畫面能進區域完成動畫
+      if (state.screen !== 'result' || !level || level.final) return state;
+      const last = ctx.levels.filter((l) => l.area === level.area).reduce((m, l) => (!m || l.order > m.order ? l : m), null);
+      if (!last || last.id !== level.id) return state;
+      return { ...state, screen: 'area-clear' };
+    }
+    case 'OPEN_BLUEPRINT':
+      if (state.screen === 'intro') return state;
+      return { ...state, returnScreen: state.screen, screen: 'blueprint' };
+    case 'CLOSE_BLUEPRINT':
+      return { ...state, screen: state.returnScreen || 'home', returnScreen: null };
+    case 'OPEN_INTRO':
+      // 已在 intro／blueprint 上：忽略，避免 returnScreen 被覆蓋後回不去
+      if (state.screen === 'intro' || state.screen === 'blueprint') return state;
+      return { ...state, returnScreen: state.screen, screen: 'intro' };
+    case 'CLOSE_INTRO':
+      return { ...state, screen: state.returnScreen || 'home', returnScreen: null };
+    case 'GO_HOME':
+      return { ...state, screen: 'home', levelId: null, phase: 'story', cardIndex: 0, taskIndex: 0, wrong: 0, taskState: {}, returnScreen: null };
+    default:
+      return state;
+  }
+}
+
+if (typeof module !== 'undefined') module.exports = { initialState, reduce };
+
+/* engine/game.js */
+// DOM 接線：讀 LEVELS / BLUEPRINT / window.ASSETS，dispatch 後全量重繪 #app。
+// 只在瀏覽器執行；其他引擎檔以全域函式提供（瀏覽器環境沒有 require）。
+(function () {
+  if (typeof document === 'undefined') return;
+
+  const app = document.getElementById('app');
+  const ASSETS = window.ASSETS || { sprites: { manifest: {}, dataUri: '' }, backgrounds: {} };
+  const MANIFEST = ASSETS.sprites.manifest || {};
+  const TOTAL_PARTS = 30;
+  const CHECK = { applyChip, checkFill, checkOrder, checkDiagnose, checkConnect, checkMatch, checkSlider };
+  const SORTED = LEVELS.slice().sort((a, b) => a.order - b.order);
+  const NODE_BY_ID = new Map(BLUEPRINT.nodes.map((n) => [n.id, n]));
+  const STAR_FLOWER = ['flower_leaf', 'flower_bud', 'flower_bloom'];
+  const AREA_NAMES = { 1: '衝擊地點', 2: '希望之森', 3: '森之臍', 4: '遙遠的泉水', 5: '最終試煉' };
+  const NEXT_LEARN = [
+    ['Operator／CRD', '用自訂資源把維運經驗寫成程式，讓叢集自己照顧資料庫這類複雜服務。'],
+    ['GitOps（Argo CD／Flux）', '把 YAML 放進 Git，由工具自動同步到叢集，每次變更都有紀錄可回溯。'],
+    ['Observability（Prometheus／OpenTelemetry）', '收集指標、log 與追蹤，看清楚系統裡到底發生什麼事。'],
+    ['Service Mesh（Istio／Linkerd）', '在服務之間加上加密、重試與流量控制，不必改應用程式。'],
+  ];
+
+  let storage = null;
+  try { storage = window.localStorage; } catch (e) { storage = null; }
+  const save = createSave(storage);
+
+  // 第一次開啟：沒有任何星星且沒看過介紹頁 → 先顯示介紹頁
+  const INTRO_KEY = 'k8s-pikmin.introSeen';
+  const introSeen = () => { try { return !!(storage && storage.getItem(INTRO_KEY)); } catch (e) { return false; } };
+  const markIntroSeen = () => { try { if (storage) storage.setItem(INTRO_KEY, '1'); } catch (e) { /* 無法寫入就下次再顯示 */ } };
+
+  let state = initialState(LEVELS, save.load());
+  if (Object.keys(save.load().stars).length === 0 && !introSeen()) state = reduce(state, { type: 'OPEN_INTRO' }, { levels: LEVELS, check: CHECK });
+  let sprites = []; // mountSprite 回傳的 handle，重繪前全部 stop
+  let panZoom = null;
+  let ui = { taskKey: null, slot: 0 }; // fill 題目前選取的空格（reducer 無此 action，留在 UI 端）
+
+  if (ASSETS.sprites.dataUri) app.style.setProperty('--sprite-sheet', 'url("' + ASSETS.sprites.dataUri + '")');
+  // 區域背景：只設一次 CSS 變數，header 用 data-area 選用
+  Object.keys(ASSETS.backgrounds || {}).forEach((k) => app.style.setProperty('--' + k.replace('_', '-'), 'url("' + ASSETS.backgrounds[k] + '")'));
+
+  // 藍圖用的皮克敏：從 sprite sheet 裁出 pikmin_red idle 第 0 幀（24×24）。失敗就不畫。
+  let bpAssets = {};
+  (function cropPikmin() {
+    const sp = MANIFEST.pikmin_red;
+    if (!sp || !ASSETS.sprites.dataUri || typeof Image === 'undefined') return;
+    try {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const st = sp.states.idle;
+          const c = document.createElement('canvas');
+          c.width = sp.w;
+          c.height = sp.h;
+          const g = c.getContext('2d');
+          g.imageSmoothingEnabled = false;
+          g.drawImage(img, st.x, st.y, sp.w, sp.h, 0, 0, sp.w, sp.h);
+          bpAssets = { pikmin: c.toDataURL('image/png') };
+          if (state.screen === 'blueprint' || state.screen === 'level') render();
+        } catch (e) { /* 裁切失敗：藍圖不畫皮克敏 */ }
+      };
+      img.src = ASSETS.sprites.dataUri;
+    } catch (e) { /* ignore */ }
+  })();
+
+  // ---------- 小工具 ----------
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const levelById = (id) => LEVELS.find((l) => l.id === id);
+  const starsOf = (id) => save.load().stars[id] || 0;
+  const unlockedSet = () => new Set(Object.keys(save.load().stars).filter((id) => starsOf(id) >= 1));
+  const hasSprite = (name) => !!MANIFEST[name];
+  // 靜態 sprite（不動畫）：直接內嵌 style
+  function staticSprite(name, scale, frameIndex, spriteState) {
+    if (!hasSprite(name)) return '';
+    const f = frameAt(MANIFEST, name, spriteState || 'idle', 0);
+    const frame = { ...f, x: f.x + (frameIndex || 0) * f.w };
+    return '<span class="sprite pixel" style="' + spriteStyle(frame, scale) + '"></span>';
+  }
+  // 動畫 sprite：先放佔位元素，render 後 mountSprite（位置由外層 wrapper 決定）
+  const animSprite = (name, state, scale) =>
+    hasSprite(name) ? '<span class="sprite-wrap"><span class="pixel" data-sprite="' + name + '" data-state="' + state + '" data-scale="' + scale + '"></span></span>' : '';
+  const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
+  const partsCount = () => LEVELS.filter((l) => starsOf(l.id) >= 1).length;
+  const btn = (action, label, extra, cls) => '<button class="btn ' + (cls || '') + '" data-action="' + action + '" ' + (extra || '') + '>' + label + '</button>';
+
+  // ---------- 畫面 ----------
+  function renderHome() {
+    const s = save.load();
+    const parts = partsCount();
+    const open = unlockedCount(s, LEVELS);
+    const openIds = new Set(SORTED.slice(0, open).map((l) => l.id));
+    const slot = (l) => {
+      const locked = !openIds.has(l.id);
+      const st = starsOf(l.id);
+      return '<li><button class="level-item' + (locked ? ' locked' : '') + '" data-action="start" data-level="' + esc(l.id) + '"' + (locked ? ' disabled' : '') + '>' +
+        '<span class="lv-dot" data-color="' + esc(l.color) + '"></span>' +
+        '<span class="lv-name">第 ' + l.order + ' 關　' + esc(l.title) + '</span>' +
+        '<span class="lv-stars">' + (st ? staticSprite(STAR_FLOWER[st - 1], 2) : '') + (locked ? '未解鎖' : starText(st)) + '</span>' +
+        '</button></li>';
+    };
+    const areas = [1, 2, 3, 4, 5].map((a) => '<section class="area"><h2 class="area-title">區域 ' + a + '　' + esc(AREA_NAMES[a]) + '</h2>' +
+      '<ul class="level-list">' + SORTED.filter((l) => l.area === a).map(slot).join('') + '</ul></section>').join('');
+    return '<header class="home-head"><h1>皮克敏 × Kubernetes</h1>' +
+      '<p class="stats"><span>零件 ' + parts + '/' + TOTAL_PARTS + '</span><span>第 ' + open + ' 天</span></p></header>' +
+      '<div class="row">' + btn('intro', '故事與角色') + btn('blueprint', '藍圖') + btn('reset', '重置進度', '', 'btn-ghost') + '</div>' + areas;
+  }
+
+  function renderCard(level) {
+    if (state.phase === 'story') {
+      const last = state.cardIndex + 1 >= level.story.length;
+      return '<section class="card"><p>' + esc(level.story[state.cardIndex]) + '</p>' + btn('next', last ? '開始學習' : '下一步') + '</section>';
+    }
+    const card = level.teach[state.cardIndex];
+    const last = state.cardIndex + 1 >= level.teach.length;
+    return '<section class="card"><p>' + esc(card.text) + '</p>' + (card.yaml ? '<pre>' + esc(card.yaml) + '</pre>' : '') +
+      btn('next', last ? '開始任務' : '下一步') + '</section>';
+  }
+
+  function renderFill(task, ts) {
+    const wrong = new Set((ts.feedback && ts.feedback.wrong) || []);
+    const yaml = task.yaml.split(/___(\d+)___/).map((part, i) => {
+      if (i % 2 === 0) return esc(part);
+      const slot = Number(part) - 1;
+      const cls = ['slot'];
+      if (slot === ui.slot) cls.push('selected');
+      if (wrong.has(slot)) cls.push('wrong');
+      return '<button class="' + cls.join(' ') + '" data-action="slot" data-slot="' + slot + '">' + esc(ts.filled[slot] || '＿' + part + '＿') + '</button>';
+    }).join('');
+    const chips = task.chips.map((c, i) => '<button class="chip" data-action="chip" data-index="' + i + '">' + esc(c) + '</button>').join('');
+    return '<pre class="fill">' + yaml + '</pre><div class="chips">' + chips + '</div>';
+  }
+
+  function renderOrder(task, ts) {
+    const wrong = new Set((ts.feedback && ts.feedback.wrong) || []);
+    const seq = ts.sequence.map((idx, pos) => '<li class="' + (wrong.has(pos) ? 'wrong' : '') + '">' + esc(task.items[idx]) + '</li>').join('');
+    const items = task.items.map((it, i) => {
+      const pos = ts.sequence.indexOf(i);
+      return '<button class="order-item' + (pos >= 0 ? ' picked' : '') + '" data-action="order" data-index="' + i + '">' +
+        (pos >= 0 ? '<b>' + (pos + 1) + '</b> ' : '') + esc(it) + '</button>';
+    }).join('');
+    return '<div class="order-items">' + items + '</div><ol class="sequence">' + (seq || '<li class="hint">依序點選上方卡片；再點一次可取消</li>') + '</ol>';
+  }
+
+  function renderDiagnose(task, ts) {
+    const opts = task.options.map((o, i) => '<button class="option' + (ts.choice === i ? ' picked' : '') + '" data-action="option" data-index="' + i + '">' + esc(o) + '</button>').join('');
+    // 沒有 output：純小測驗
+    return (task.output ? '<pre>' + esc(task.output) + '</pre>' : '') + '<div class="options">' + opts + '</div>';
+  }
+
+  // 配對：先點項目（高亮），再點下方的桶；已配對的項目可再點一次改桶
+  function renderMatch(task, ts) {
+    const wrong = new Set((ts.feedback && ts.feedback.wrong) || []);
+    const items = task.items.map((it, i) => {
+      const b = ts.assigned[i];
+      const cls = ['match-item'];
+      if (ts.selectedItem === i) cls.push('selected');
+      if (b !== null) cls.push('assigned');
+      if (wrong.has(i)) cls.push('wrong');
+      return '<button class="' + cls.join(' ') + '" data-action="item" data-index="' + i + '">' + esc(it) +
+        (b !== null ? '<span class="tag">→ ' + esc(task.buckets[b]) + '</span>' : '') + '</button>';
+    }).join('');
+    const buckets = task.buckets.map((name, k) => {
+      const inside = task.items.filter((_, i) => ts.assigned[i] === k).map((it) => '<span>' + esc(it) + '</span>').join('');
+      return '<button class="bucket' + (ts.selectedItem !== null ? ' ready' : '') + '" data-action="bucket" data-index="' + k + '">' +
+        '<b>' + esc(name) + '</b>' + (inside ? '<span class="bucket-list">' + inside + '</span>' : '') + '</button>';
+    }).join('');
+    const tip = ts.selectedItem !== null ? '已選「' + esc(task.items[ts.selectedItem]) + '」，點一個桶放進去' : '先點項目，再點下方的桶';
+    return '<div class="match-items">' + items + '</div><p class="hint">' + tip + '</p><div class="match-buckets">' + buckets + '</div>';
+  }
+
+  // 拉桿：input 時即時更新數字與場景（不重繪，避免失去焦點），change 時 dispatch
+  function sliderScene(task, value) {
+    if (task.scene === 'onion') {
+      const color = (levelById(state.levelId) || {}).color || 'red';
+      const n = Math.max(0, Math.round(value));
+      const shown = Math.min(n, 10);
+      return staticSprite('onion_' + color, 2) + '<span class="crowd">' + Array(shown).fill(staticSprite('pikmin_' + color, 1)).join('') +
+        (n > 10 ? '<b class="more">×' + n + '</b>' : '') + '</span>';
+    }
+    if (task.scene === 'bar') {
+      const pct = ((value - task.min) / (task.max - task.min)) * 100;
+      return '<span class="bar"><span style="width:' + pct.toFixed(1) + '%"></span></span>';
+    }
+    return '';
+  }
+  function sliderText(task, value) {
+    return esc(String(+Number(value).toFixed(6))) + (task.unit ? ' ' + esc(task.unit) : '');
+  }
+  function renderSlider(task, ts) {
+    const wrong = ts.feedback && ts.feedback.ok === false && !ts.feedback.incomplete;
+    return '<div class="slider' + (wrong ? ' wrong' : '') + '">' +
+      '<label class="slider-label"><span>' + esc(task.label) + '</span><output class="slider-value">' + sliderText(task, ts.value) + '</output></label>' +
+      '<input class="slider-input" type="range" min="' + task.min + '" max="' + task.max + '" step="' + task.step + '" value="' + ts.value + '" aria-label="' + esc(task.label) + '">' +
+      '<div class="slider-range dim"><span>' + sliderText(task, task.min) + '</span><span>' + sliderText(task, task.max) + '</span></div>' +
+      (task.scene ? '<div class="slider-scene scene-' + esc(task.scene) + '">' + sliderScene(task, ts.value) + '</div>' : '') + '</div>';
+  }
+
+  // 總關：已答對題目的 yamlSnippet 依序累積（可捲動）
+  function renderManifest(level, done) {
+    if (!level.tasks.some((t) => t.yamlSnippet)) return '';
+    const upto = state.taskIndex + (done ? 1 : 0);
+    const parts = level.tasks.slice(0, upto).map((t) => t.yamlSnippet).filter(Boolean);
+    return '<section class="manifest"><h3>已部署 manifest（' + parts.length + '）</h3>' +
+      (parts.length ? '<pre class="manifest-yaml">' + esc(parts.join('\n---\n')) + '</pre>' : '<p class="hint">答對後 YAML 會累積在這裡</p>') + '</section>';
+  }
+
+  // 玩家畫的連線：中心點取自 BLUEPRINT，端點縮到六角形邊緣；提交失敗時多的線標紅、少的線淡虛線提示
+  function userEdges(ts) {
+    const fb = ts.feedback || {};
+    const k = (e) => e.from + '>' + e.to;
+    const extra = new Set((fb.extra || []).map(k));
+    const line = (e, cls, marker) => {
+      const a = NODE_BY_ID.get(e.from), b = NODE_BY_ID.get(e.to);
+      if (!a || !b) return '';
+      const dx = b.x - a.x, dy = b.y - a.y, t = (BP_HEX_R + 2) / (Math.hypot(dx, dy) || 1);
+      return '<line class="' + cls + '" x1="' + (a.x + dx * t).toFixed(1) + '" y1="' + (a.y + dy * t).toFixed(1) +
+        '" x2="' + (b.x - dx * t).toFixed(1) + '" y2="' + (b.y - dy * t).toFixed(1) + '"' + (marker ? ' marker-end="url(#user-arrow-' + marker + ')"' : '') + '/>';
+    };
+    const marker = (id) => '<marker id="user-arrow-' + id + '" class="user-arrow-' + id + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker>';
+    return '<defs>' + marker('ok') + marker('wrong') + '</defs><g class="user-edges" style="pointer-events:none">' +
+      (fb.missing || []).map((e) => line(e, 'edge user missing', '')).join('') +
+      ts.edges.map((e) => extra.has(k(e)) ? line(e, 'edge user wrong', 'wrong') : line(e, 'edge user', 'ok')).join('') + '</g>';
+  }
+
+  function renderConnect(task, ts) {
+    const unlocked = unlockedSet();
+    task.nodes.forEach((id) => NODE_BY_ID.has(id) && unlocked.add(NODE_BY_ID.get(id).unlockLevel));
+    // 局部視窗：只框住本題節點
+    const pts = task.nodes.map((id) => NODE_BY_ID.get(id)).filter(Boolean);
+    const xs = pts.map((n) => n.x), ys = pts.map((n) => n.y), pad = 70;
+    const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad;
+    const vb = x0 + ' ' + y0 + ' ' + (Math.max(...xs) + pad - x0) + ' ' + (Math.max(...ys) + pad - y0);
+    const svg = renderBlueprint(BLUEPRINT, { unlocked, focus: task.nodes, assets: bpAssets }).replace(/viewBox="[^"]*"/, 'viewBox="' + vb + '"')
+      .replace('<g class="node', userEdges(ts) + '<g class="node'); // 玩家連線畫在節點下方
+    const label = (id) => esc((NODE_BY_ID.get(id) || { label: id }).label);
+    const edges = ts.edges.map((e) => '<li>' + label(e.from) + ' → ' + label(e.to) + '</li>').join('');
+    return '<div class="connect-bp" data-from="' + esc(ts.from || '') + '">' + svg + '</div>' +
+      '<p class="hint">' + (ts.from ? '起點：' + label(ts.from) + '，再點終點' : '先點起點，再點終點') + '</p>' +
+      '<ul class="edges">' + (edges || '<li class="hint">尚未連線</li>') + '</ul>' + btn('clear', '清除', '', 'btn-ghost');
+  }
+
+  function renderFeedback(task, fb, color) {
+    if (!fb) return '';
+    if (fb.ok) {
+      return '<div class="feedback ok">' + animSprite('pikmin_' + color, 'idle', 2) +
+        '<div><p class="fb-title">答對了！</p><p>' + esc(task.explain || '') + '</p></div></div>';
+    }
+    if (fb.incomplete) return '<div class="feedback"><div><p>還沒作答完</p></div></div>';
+    const lines = [];
+    const label = (id) => (NODE_BY_ID.get(id) || { label: id }).label;
+    if (task.type === 'fill') lines.push('紅色的空格不對，再想想。');
+    if (task.type === 'order') lines.push(fb.wrong && fb.wrong.length ? '紅色的步驟順序不對。' : '還沒排完所有步驟。');
+    if (task.type === 'diagnose') lines.push(task.output ? '這個判斷不對，再看一次輸出。' : '這個答案不對，再想想。');
+    if (task.type === 'match') lines.push('紅色的項目放錯桶了。');
+    if (task.type === 'slider') lines.push('數值不對，再調調看。');
+    if (task.type === 'connect') {
+      (fb.missing || []).forEach((e) => lines.push('少了：' + label(e.from) + ' → ' + label(e.to)));
+      (fb.extra || []).forEach((e) => lines.push('多了：' + label(e.from) + ' → ' + label(e.to)));
+      (fb.ruleErrors || []).forEach((m) => lines.push(m));
+    }
+    const hint = fb.hint ? '<p class="fb-hint">提示：' + esc(fb.hint) + '</p>' : '';
+    return '<div class="feedback">' + animSprite('bulborb', 'bite', 2) + '<div>' + lines.map((l) => '<p>' + esc(l) + '</p>').join('') + hint + '</div></div>';
+  }
+
+  function renderLevel() {
+    const level = levelById(state.levelId);
+    const mini = '<button class="mini-bp" data-action="blueprint" aria-label="開啟藍圖">' +
+      renderBlueprint(BLUEPRINT, { unlocked: unlockedSet(), focus: level.blueprintFocus, mini: true, assets: bpAssets }) + '</button>';
+    const head = '<header class="level-head" data-area="' + esc(level.area) + '">' + mini + '<div><p class="dim">第 ' + level.order + ' 關</p><h2>' + esc(level.title) + '</h2>' +
+      '<p class="dim">' + (state.phase === 'task' ? '任務 ' + (state.taskIndex + 1) + '/' + level.tasks.length : '') + '</p></div>' +
+      btn('home', '離開', '', 'btn-ghost') + '</header>';
+    if (state.phase !== 'task') return head + renderCard(level);
+    const task = level.tasks[state.taskIndex];
+    const ts = state.taskState;
+    const body = task.type === 'fill' ? renderFill(task, ts) : task.type === 'order' ? renderOrder(task, ts)
+      : task.type === 'diagnose' ? renderDiagnose(task, ts) : task.type === 'match' ? renderMatch(task, ts)
+      : task.type === 'slider' ? renderSlider(task, ts) : renderConnect(task, ts);
+    // 答對後鎖住作答區（fieldset disabled 讓內部按鈕全部停用），提交鈕換成下一題
+    const done = !!(ts.feedback && ts.feedback.ok);
+    const last = state.taskIndex + 1 >= level.tasks.length;
+    const action = done ? btn('next-task', last ? '撿起零件' : '下一題', '', 'btn-wide btn-go') : btn('submit', '提交', '', 'btn-wide');
+    return head + '<section class="task"><p class="prompt">' + esc(task.prompt) + '</p>' +
+      '<fieldset class="task-body' + (done ? ' locked' : '') + '"' + (done ? ' disabled' : '') + '>' + body + '</fieldset>' +
+      renderFeedback(task, ts.feedback, level.color) + '<div class="submit-bar">' + action + '</div></section>' + renderManifest(level, done);
+  }
+
+  function renderResult() {
+    const level = levelById(state.levelId);
+    const stars = starsFor(state.wrong);
+    const flowers = [0, 1, 2].map((i) => i < stars ? staticSprite(STAR_FLOWER[stars - 1], 4) : staticSprite('flower_leaf', 4).replace('class="sprite', 'class="sprite off')).join('');
+    return '<section class="result"><h2>找回零件！</h2>' +
+      '<div class="part">' + staticSprite('ship_part', 6, level.order - 1) + '<p>' + esc(level.partName) + '</p></div>' +
+      '<div class="flowers">' + flowers + '</div><p class="stars">' + starText(stars) + '</p>' +
+      '<p>真實世界的指令：</p><code class="real">' + esc(level.realWorld) + '</code>' +
+      (level.final ? btn('ending', '起飛', '', 'btn-wide btn-go')
+        : isLastOfArea(level) && ui.firstClear ? btn('area-clear', '繼續', '', 'btn-wide btn-go')
+          : btn('home', '回首頁', '', 'btn-wide')) + '</section>';
+  }
+  const areaLevels = (area) => SORTED.filter((l) => l.area === area);
+  const isLastOfArea = (level) => areaLevels(level.area).slice(-1)[0].id === level.id;
+
+  // ---------- 過場動畫（純 CSS keyframes + 現有 sprite；「跳過」直接跳到最後一幀） ----------
+  // 區域主題色：每隻皮克敏依序取色
+  const AREA_COLORS = { 1: ['red'], 2: ['red', 'red', 'yellow'], 3: ['yellow', 'red'], 4: ['blue', 'blue', 'red'], 5: ['red', 'yellow', 'blue'] };
+  function stagePikmin(colors, count, partFrom, walkSec) {
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      const color = colors[i % colors.length];
+      const part = partFrom === null ? '' : '<span class="st-part">' + staticSprite('ship_part', 2, partFrom + i) + '</span>';
+      const row = count <= 6 ? 0 : i % 2; // 回程列隊：6 隻以內排一列，更多排兩列
+      const col = count <= 6 ? i : Math.floor(i / 2);
+      html += '<div class="st-pikmin" style="--d:' + (i * 0.15).toFixed(2) + 's;--walk:' + walkSec + 's;--lane:' + row + ';--home:' + (30 + col * 24 + row * 12) + 'px">' + part + animSprite('pikmin_' + color, 'carry', 2) + '</div>';
+    }
+    return html;
+  }
+  const stageButtons = (goAction) => '<div class="row stage-row">' + btn('skip', '跳過', '', 'btn-ghost') + btn(goAction, '繼續', '', 'btn-go') + '</div>';
+  function renderAreaClear() {
+    const level = levelById(state.levelId);
+    const levels = areaLevels(level.area);
+    const parts = levels.map((l, i) => '<li style="--d:' + (i * 0.15 + 1.85).toFixed(2) + 's">' + staticSprite('ship_part', 2, l.order - 1) + '<span>' + esc(l.partName) + '</span></li>').join('');
+    return '<section class="cut"><h2>區域 ' + level.area + ' 完成　' + esc(AREA_NAMES[level.area]) + '</h2>' +
+      '<div class="stage stage-area" data-area="' + esc(level.area) + '" style="--n:' + levels.length + '">' +
+      '<div class="st-ship" style="--n:' + levels.length + '">' + staticSprite('ship', 2, 0, 'broken') + '</div>' +
+      '<div class="st-olimar">' + animSprite('olimar', 'whistle', 2) + '</div>' +
+      stagePikmin(AREA_COLORS[level.area], levels.length, levels[0].order - 1, 4.4) + '</div>' +
+      '<p class="dim">皮克敏把這一區找回的零件扛回太空船：</p><ul class="st-parts">' + parts + '</ul>' + stageButtons('home') + '</section>';
+  }
+  function renderLaunch() {
+    const level = levelById(state.levelId);
+    return '<section class="cut"><h2>最後一個零件：' + esc(level.partName) + '</h2>' +
+      '<div class="stage stage-launch" data-area="5">' +
+      '<div class="st-night"></div>' +
+      '<div class="st-ship st-broken">' + staticSprite('ship', 2, 0, 'broken') + '</div>' +
+      '<div class="st-rocket"><div class="st-ship st-fixed">' + staticSprite('ship', 2, 0, 'complete') + '</div><div class="st-flame"></div></div>' +
+      '<div class="st-olimar st-board">' + animSprite('olimar', 'whistle', 2) + '</div>' +
+      stagePikmin(AREA_COLORS[5], 6, level.order - 1, 3) +
+      '<p class="st-title">起飛！</p></div>' +
+      '<p class="dim">零件 ' + partsCount() + '/' + TOTAL_PARTS + '　太空船修好了，歐利馬要回家了。</p>' + stageButtons('launch-done') + '</section>';
+  }
+
+  function renderEnding() {
+    const items = NEXT_LEARN.map(([k, v]) => '<li><b>' + esc(k) + '</b><span>' + esc(v) + '</span></li>').join('');
+    return '<section class="ending"><h2>太空船修好了！</h2>' +
+      '<div class="ship">' + staticSprite('ship', 4, 0, 'complete') + '</div>' +
+      '<p class="stars">零件 ' + partsCount() + '/' + TOTAL_PARTS + '</p>' +
+      '<p>歐利馬帶著皮克敏們找回的零件，駕著太空船起飛了。你也把 Kubernetes 的基本功一路練完了！</p>' +
+      '<h3>之後學什麼</h3><ul class="next-learn">' + items + '</ul>' +
+      btn('home', '回首頁', '', 'btn-wide') + '</section>';
+  }
+
+  // 故事介紹頁：故事／角色／目標三張卡片，底部「出發」回首頁
+  const INTRO_ROLES = [
+    ['olimar', '歐利馬', 'kubectl／你：吹口哨就是 kubectl apply'],
+    ['pikmin_red', '皮克敏', 'Pod：一隻皮克敏就是一個 Pod'],
+    ['pikmin_red', '紅皮克敏', '運算：Pod、Probe、資源、排程'],
+    ['pikmin_yellow', '黃皮克敏', '網路：Service、Gateway、Namespace'],
+    ['pikmin_blue', '藍皮克敏', '儲存：Volume、ConfigMap、Secret、PVC'],
+    ['onion_red', '洋蔥', 'Deployment／ReplicaSet：裡面的數量就是 replicas'],
+    ['bulborb', '紅章魚蟲', '事故：CrashLoopBackOff、OOMKilled 等'],
+    ['blueprint', '太空船藍圖', '架構圖：零件越多，看得越完整'],
+    ['sunset', '日落', '關卡計時：只影響星星數，不會失敗'],
+  ];
+  function renderIntro() {
+    const rows = INTRO_ROLES.map(([sp, name, k8s]) => '<tr><th scope="row"><span class="intro-icon">' + staticSprite(sp, sp.startsWith('onion') || sp === 'bulborb' ? 1 : 2) + '</span>' + esc(name) + '</th>' +
+      '<td>' + esc(k8s) + '</td></tr>').join('');
+    return '<section class="intro"><h2>皮克敏 × Kubernetes</h2>' +
+      '<article class="card intro-card"><h3>故事</h3>' +
+      '<div class="intro-art">' + staticSprite('ship', 2, 0, 'broken') + staticSprite('olimar', 2) + '</div>' +
+      '<p>歐利馬的太空船墜毀在陌生星球，30 個零件散落各處，氧氣只夠撐 30 天。</p>' +
+      '<p>好在這裡住著皮克敏。每撿回一個零件，你就學會一個 Kubernetes 主題。</p></article>' +
+      '<article class="card intro-card"><h3>角色</h3>' +
+      '<div class="intro-art">' + staticSprite('pikmin_red', 2) + staticSprite('pikmin_yellow', 2) + staticSprite('pikmin_blue', 2) +
+      staticSprite('onion_red', 1) + staticSprite('bulborb', 1) + '</div>' +
+      '<table class="intro-table"><thead><tr><th scope="col">遊戲</th><th scope="col">Kubernetes</th></tr></thead><tbody>' + rows + '</tbody></table></article>' +
+      '<article class="card intro-card"><h3>目標</h3>' +
+      '<div class="intro-art">' + staticSprite('ship', 2, 0, 'complete') + staticSprite('flower_bloom', 3) + '</div>' +
+      '<p>集滿 30 個零件。最後一關親手把整套服務部署起來，太空船就能起飛回家。</p>' +
+      '<p>每關 3～5 分鐘。答對會看到說明；答錯只扣星，不會失敗。</p></article>' +
+      btn('intro-go', '出發', '', 'btn-wide btn-go') + '</section>';
+  }
+
+  function renderBlueprintScreen() {
+    return '<section class="bp-screen"><header class="row">' + btn('bp-reset', '重置視角', '', 'btn-ghost') + '<h2>太空船藍圖</h2>' + btn('close', '關閉') + '</header>' +
+      '<div class="bp-full">' + renderBlueprint(BLUEPRINT, { unlocked: unlockedSet(), assets: bpAssets }) + '</div>' +
+      '<p class="hint">單指拖曳平移、雙指縮放；點節點看說明，灰色代表尚未解鎖</p><aside class="drawer" hidden></aside></section>';
+  }
+
+  function showDrawer(id) {
+    const n = NODE_BY_ID.get(id);
+    const d = app.querySelector('.drawer');
+    if (!n || !d) return;
+    if (!unlockedSet().has(n.unlockLevel)) {
+      const lv = levelById(n.unlockLevel);
+      d.innerHTML = '<header class="row"><h3>' + esc(n.label) + '（尚未解鎖）</h3>' + btn('drawer-close', '收起', '', 'btn-ghost') + '</header>' +
+        '<p>' + (lv ? '撿到第 ' + lv.order + ' 關的零件後開放' : '之後的關卡開放') + '</p>';
+      d.hidden = false;
+      return;
+    }
+    d.innerHTML = '<header class="row"><h3>' + esc(n.label) + '</h3>' + btn('drawer-close', '收起', '', 'btn-ghost') + '</header>' +
+      '<p>' + esc(n.blurb) + '</p><pre>' + esc(n.yaml) + '</pre><code class="real">' + esc(n.cmd) + '</code>';
+    d.hidden = false;
+  }
+
+  // ---------- 重繪 ----------
+  function render() {
+    sprites.forEach((h) => h.stop());
+    sprites = [];
+    panZoom = null;
+    const level = state.levelId && levelById(state.levelId);
+    const view = state.screen === 'level' ? renderLevel() : state.screen === 'result' ? renderResult()
+      : state.screen === 'ending' ? renderEnding() : state.screen === 'blueprint' ? renderBlueprintScreen()
+      : state.screen === 'area-clear' ? renderAreaClear() : state.screen === 'launch' ? renderLaunch()
+      : state.screen === 'intro' ? renderIntro() : renderHome();
+    const color = level ? level.color : 'red';
+    app.className = 'screen-' + state.screen;
+    // 右上角的皮克敏：作答時與藍圖畫面隱藏，避免擋住題目與按鈕
+    const buddy = (state.screen === 'level' && state.phase === 'task') || ['blueprint', 'intro', 'area-clear', 'launch'].includes(state.screen) ? '' : '<div class="buddy">' + animSprite('pikmin_' + color, 'idle', 2) + '</div>';
+    app.innerHTML = view + buddy;
+    app.querySelectorAll('[data-sprite]').forEach((el) => {
+      sprites.push(mountSprite(el, MANIFEST, el.dataset.sprite, el.dataset.state, Number(el.dataset.scale)));
+    });
+    const cbp = app.querySelector('.connect-bp');
+    if (cbp) {
+      const task = level.tasks[state.taskIndex];
+      cbp.querySelectorAll('.edge:not(.user)').forEach((l) => l.remove()); // 不洩漏正解：連線題隱藏既有連線
+      cbp.querySelectorAll('[data-node]').forEach((g) => {
+        const id = g.getAttribute('data-node');
+        if (!task.nodes.includes(id)) { g.style.pointerEvents = 'none'; g.classList.add('dim'); }
+        if (id === cbp.dataset.from) g.classList.add('picked');
+      });
+    }
+    const full = app.querySelector('.bp-full svg');
+    if (full) {
+      panZoom = attachPanZoom(full);
+      // 拖曳超過 8px 後放開：吞掉接下來的一次 click，避免平移時誤開抽屜
+      let down = null;
+      full.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+      full.addEventListener('pointerup', (e) => {
+        if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 8) return;
+        down = null;
+        const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+        full.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => full.removeEventListener('click', swallow, { capture: true }), 0);
+      });
+    }
+  }
+
+  function dispatch(action) {
+    const prev = state;
+    state = reduce(state, action, { levels: LEVELS, check: CHECK });
+    const entering = prev.screen !== 'result' && state.screen === 'result';
+    const firstClear = entering && !save.load().stars[state.levelId]; // 重玩舊關卡不重播區域動畫
+    if (entering) save.recordResult(state.levelId, starsFor(state.wrong));
+    const key = state.screen === 'level' && state.phase === 'task' ? state.levelId + '#' + state.taskIndex : null;
+    if (key !== ui.taskKey) ui = { taskKey: key, slot: 0 };
+    if (entering) ui.firstClear = firstClear;
+    render();
+    if (['NEXT_CARD', 'START_LEVEL', 'NEXT_TASK', 'SHOW_ENDING', 'FINISH_LAUNCH', 'SHOW_AREA_CLEAR', 'OPEN_INTRO', 'CLOSE_INTRO'].includes(action.type)) window.scrollTo(0, 0);
+    else if (action.type === 'SUBMIT') {
+      // 讓回饋卡與下方的按鈕一起進入畫面
+      // sprite 在下一個 frame 才撐開高度，所以延後一個 frame 再捲動
+      const bar = app.querySelector('.submit-bar');
+      const go = () => bar && bar.isConnected && bar.scrollIntoView({ block: 'end' });
+      if (window.requestAnimationFrame) window.requestAnimationFrame(go); else go();
+    }
+  }
+
+  // ---------- 事件委派 ----------
+  app.addEventListener('click', (ev) => {
+    const nodeEl = ev.target.closest('.bp-full [data-node], .task-body:not(.locked) .connect-bp [data-node]');
+    if (nodeEl) {
+      const id = nodeEl.getAttribute('data-node');
+      if (state.screen !== 'blueprint' && nodeEl.classList.contains('locked')) return;
+      return state.screen === 'blueprint' ? showDrawer(id) : dispatch({ type: 'PICK_NODE', id });
+    }
+    const el = ev.target.closest('[data-action]');
+    if (!el || el.disabled) return;
+    const idx = Number(el.dataset.index);
+    switch (el.dataset.action) {
+      case 'start': return dispatch({ type: 'START_LEVEL', levelId: el.dataset.level });
+      case 'next': return dispatch({ type: 'NEXT_CARD' });
+      case 'slot': ui.slot = Number(el.dataset.slot); return render();
+      case 'chip': {
+        const task = levelById(state.levelId).tasks[state.taskIndex];
+        const slot = ui.slot;
+        const filled = state.taskState.filled.slice();
+        filled[slot] = task.chips[idx];
+        const nextEmpty = filled.findIndex((f, i) => f === null && i !== slot);
+        ui.slot = nextEmpty >= 0 ? nextEmpty : slot;
+        return dispatch({ type: 'CHIP', slot, chip: task.chips[idx] });
+      }
+      case 'order': return dispatch({ type: 'PICK_ORDER', index: idx });
+      case 'option': return dispatch({ type: 'PICK_OPTION', index: idx });
+      case 'item': return dispatch({ type: 'PICK_ITEM', index: idx });
+      case 'bucket': return dispatch({ type: 'PICK_BUCKET', index: idx });
+      case 'ending': return dispatch({ type: 'SHOW_ENDING' });
+      case 'area-clear': return dispatch({ type: 'SHOW_AREA_CLEAR' });
+      case 'launch-done': return dispatch({ type: 'FINISH_LAUNCH' });
+      case 'skip': { const st = app.querySelector('.stage'); if (st) st.classList.add('skip'); return; }
+      case 'clear': return dispatch({ type: 'CLEAR_EDGES' });
+      case 'submit': return dispatch({ type: 'SUBMIT' });
+      case 'next-task': return dispatch({ type: 'NEXT_TASK' });
+      case 'blueprint': return state.screen === 'blueprint' ? undefined : dispatch({ type: 'OPEN_BLUEPRINT' });
+      case 'close': return dispatch({ type: 'CLOSE_BLUEPRINT' });
+      case 'intro': return dispatch({ type: 'OPEN_INTRO' });
+      case 'intro-go': markIntroSeen(); return dispatch({ type: 'CLOSE_INTRO' });
+      case 'bp-reset': return panZoom && panZoom.reset();
+      case 'drawer-close': { const d = app.querySelector('.drawer'); if (d) d.hidden = true; return; }
+      case 'home': return dispatch({ type: 'GO_HOME' });
+      case 'reset':
+        if (window.confirm('確定要重置所有進度嗎？此動作無法復原。')) { save.reset(); render(); }
+        return;
+    }
+  });
+
+  // 拉桿：input 只更新數字與場景（保留焦點）；change（放開）才 dispatch 並重繪
+  const sliderTask = () => {
+    const level = state.screen === 'level' && state.phase === 'task' && levelById(state.levelId);
+    const task = level && level.tasks[state.taskIndex];
+    return task && task.type === 'slider' ? task : null;
+  };
+  app.addEventListener('input', (ev) => {
+    if (!ev.target.classList || !ev.target.classList.contains('slider-input')) return;
+    const task = sliderTask();
+    if (!task) return;
+    const v = Number(ev.target.value);
+    const out = app.querySelector('.slider-value');
+    if (out) out.innerHTML = sliderText(task, v);
+    const scene = app.querySelector('.slider-scene');
+    if (scene) scene.innerHTML = sliderScene(task, v);
+  });
+  app.addEventListener('change', (ev) => {
+    if (!ev.target.classList || !ev.target.classList.contains('slider-input')) return;
+    if (!sliderTask()) return;
+    const hadFocus = document.activeElement === ev.target; // 鍵盤調整時，重繪後把焦點還給拉桿
+    dispatch({ type: 'SET_SLIDER', value: Number(ev.target.value) });
+    if (hadFocus) { const el = app.querySelector('.slider-input'); if (el) el.focus({ preventScroll: true }); }
+  });
+
+  render();
+})();
+
+</script>
+</body>
+</html>
