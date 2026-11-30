@@ -4,6 +4,7 @@
 const COMPONENTS = {
   width: 720,
   height: 1000,
+  initialWidth: 720, // 完整版一開啟就看整張（元件少，不必放大）
   groups: [
     { id: 'cp', label: 'Control Plane 指揮中心', x: 60, y: 130, w: 600, h: 270, style: 'solid' },
     { id: 'worker-1', label: 'Worker Node 1 作戰基地', x: 60, y: 450, w: 290, h: 380, style: 'soft' },

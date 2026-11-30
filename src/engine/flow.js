@@ -1,7 +1,9 @@
 // 遊戲流程 reducer：純函式，不修改輸入。不可 require 任何東西（瀏覽器環境沒有 require）。
 
+const BP_VIEWS = ['components', 'objects']; // 藍圖分頁
+
 function initialState(levels, save) {
-  return { screen: 'home', levelId: null, phase: 'story', cardIndex: 0, taskIndex: 0, wrong: 0, taskState: {}, returnScreen: null };
+  return { screen: 'home', levelId: null, phase: 'story', cardIndex: 0, taskIndex: 0, wrong: 0, taskState: {}, returnScreen: null, bpView: null };
 }
 
 function freshTaskState(task) {
@@ -145,7 +147,11 @@ function reduce(state, action, ctx) {
     }
     case 'OPEN_BLUEPRINT':
       if (state.screen === 'intro') return state;
-      return { ...state, returnScreen: state.screen, screen: 'blueprint' };
+      return { ...state, returnScreen: state.screen, screen: 'blueprint', bpView: BP_VIEWS.includes(action.view) ? action.view : state.bpView };
+    case 'SET_BP_VIEW':
+      // 藍圖分頁：只改 bpView（null 表示由畫面決定預設分頁）
+      if (!BP_VIEWS.includes(action.view)) return state;
+      return { ...state, bpView: action.view };
     case 'CLOSE_BLUEPRINT':
       return { ...state, screen: state.returnScreen || 'home', returnScreen: null };
     case 'OPEN_INTRO':

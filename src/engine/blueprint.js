@@ -104,7 +104,7 @@ function renderBlueprint(bp, opts) {
   const out = [];
 
   // mini：整張圖。完整版：寬 360 的 2 倍縮放視窗，置於上方中央，其餘靠 attachPanZoom 平移。
-  const vbW = mini ? bp.width : Math.min(BP_INITIAL_W, bp.width);
+  const vbW = mini ? bp.width : Math.min(bp.initialWidth || BP_INITIAL_W, bp.width);
   const vbH = mini ? bp.height : Math.round(bp.height * vbW / bp.width);
   const vbX = mini ? 0 : (bp.width - vbW) / 2;
   out.push('<svg xmlns="http://www.w3.org/2000/svg" class="blueprint' + (mini ? ' mini' : '') +

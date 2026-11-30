@@ -1,4 +1,4 @@
-// DOM 接線：讀 LEVELS / BLUEPRINT / window.ASSETS，dispatch 後全量重繪 #app。
+// DOM 接線：讀 LEVELS / BLUEPRINT / COMPONENTS / window.ASSETS，dispatch 後全量重繪 #app。
 // 只在瀏覽器執行；其他引擎檔以全域函式提供（瀏覽器環境沒有 require）。
 (function () {
   if (typeof document === 'undefined') return;
@@ -9,7 +9,12 @@
   const TOTAL_PARTS = 30;
   const CHECK = { applyChip, checkFill, checkOrder, checkDiagnose, checkConnect, checkMatch, checkSlider };
   const SORTED = LEVELS.slice().sort((a, b) => a.order - b.order);
-  const NODE_BY_ID = new Map(BLUEPRINT.nodes.map((n) => [n.id, n]));
+  // 藍圖兩個分頁：叢集元件（COMPONENTS）與資源物件（BLUEPRINT）；節點 id 不重複，抽屜共用一張表
+  const BP_DATA = { components: COMPONENTS, objects: BLUEPRINT };
+  const NODE_BY_ID = new Map(BLUEPRINT.nodes.concat(COMPONENTS.nodes).map((n) => [n.id, n]));
+  const COMP_IDS = new Set(COMPONENTS.nodes.map((n) => n.id));
+  // 焦點全部是元件 → 元件頁；否則資源物件頁
+  const viewOf = (ids) => (ids.length && ids.every((id) => COMP_IDS.has(id)) ? 'components' : 'objects');
   const STAR_FLOWER = ['flower_leaf', 'flower_bud', 'flower_bloom'];
   const AREA_NAMES = { 1: '衝擊地點', 2: '希望之森', 3: '森之臍', 4: '遙遠的泉水', 5: '最終試煉' };
   const NEXT_LEARN = [
@@ -263,8 +268,9 @@
 
   function renderLevel() {
     const level = levelById(state.levelId);
-    const mini = '<button class="mini-bp" data-action="blueprint" aria-label="開啟藍圖">' +
-      renderBlueprint(BLUEPRINT, { unlocked: unlockedSet(), focus: level.blueprintFocus, mini: true, assets: bpAssets }) + '</button>';
+    const view = viewOf(level.blueprintFocus);
+    const mini = '<button class="mini-bp" data-action="blueprint" data-view="' + view + '" aria-label="開啟藍圖">' +
+      renderBlueprint(BP_DATA[view], { unlocked: unlockedSet(), focus: level.blueprintFocus, mini: true, assets: bpAssets }) + '</button>';
     const head = '<header class="level-head" data-area="' + esc(level.area) + '">' + mini + '<div><p class="dim">第 ' + level.order + ' 關</p><h2>' + esc(level.title) + '</h2>' +
       '<p class="dim">' + (state.phase === 'task' ? '任務 ' + (state.taskIndex + 1) + '/' + level.tasks.length : '') + '</p></div>' +
       btn('home', '離開', '', 'btn-ghost') + '</header>';
@@ -378,9 +384,16 @@
       btn('intro-go', '出發', '', 'btn-wide btn-go') + '</section>';
   }
 
+  // 還沒過第 5 關（第一個 Pod）時先看叢集元件，之後先看資源物件
+  const bpDefaultView = () => (save.load().stars['pod-basics'] ? 'objects' : 'components');
+
   function renderBlueprintScreen() {
+    const view = state.bpView || bpDefaultView();
+    const tab = (v, text) => '<button class="bp-tab' + (v === view ? ' on' : '') + '" data-action="bp-view" data-view="' + v + '"' +
+      ' aria-pressed="' + (v === view) + '">' + text + '</button>';
     return '<section class="bp-screen"><header class="row">' + btn('bp-reset', '重置視角', '', 'btn-ghost') + '<h2>太空船藍圖</h2>' + btn('close', '關閉') + '</header>' +
-      '<div class="bp-full">' + renderBlueprint(BLUEPRINT, { unlocked: unlockedSet(), assets: bpAssets }) + '</div>' +
+      '<nav class="bp-tabs">' + tab('components', '叢集元件') + tab('objects', '資源物件') + '</nav>' +
+      '<div class="bp-full">' + renderBlueprint(BP_DATA[view], { unlocked: unlockedSet(), assets: bpAssets }) + '</div>' +
       '<p class="hint">單指拖曳平移、雙指縮放；點節點看說明，灰色代表尚未解鎖</p><aside class="drawer" hidden></aside></section>';
   }
 
@@ -499,7 +512,8 @@
       case 'clear': return dispatch({ type: 'CLEAR_EDGES' });
       case 'submit': return dispatch({ type: 'SUBMIT' });
       case 'next-task': return dispatch({ type: 'NEXT_TASK' });
-      case 'blueprint': return state.screen === 'blueprint' ? undefined : dispatch({ type: 'OPEN_BLUEPRINT' });
+      case 'blueprint': return state.screen === 'blueprint' ? undefined : dispatch({ type: 'OPEN_BLUEPRINT', view: el.dataset.view });
+      case 'bp-view': return dispatch({ type: 'SET_BP_VIEW', view: el.dataset.view });
       case 'close': return dispatch({ type: 'CLOSE_BLUEPRINT' });
       case 'intro': return dispatch({ type: 'OPEN_INTRO' });
       case 'intro-go': markIntroSeen(); return dispatch({ type: 'CLOSE_INTRO' });

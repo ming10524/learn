@@ -68,3 +68,8 @@ test('COMPONENTS：完整版畫出群組名稱與圖例', () => {
   assert.match(svg, /<g class="legend">/);
   for (const [, text] of COMPONENTS.legend.colors.concat(COMPONENTS.legend.lines, COMPONENTS.legend.boxes)) assert.ok(svg.includes(text), text);
 });
+
+test('COMPONENTS：完整版一開啟就顯示整張寬度（initialWidth 720）', () => {
+  const vb = renderBlueprint(COMPONENTS, { unlocked: new Set() }).match(/^<svg[^>]*viewBox="([^"]+)"/)[1].split(' ').map(Number);
+  assert.deepEqual(vb.slice(0, 3), [0, 0, 720]);
+});

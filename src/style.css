@@ -348,3 +348,8 @@ svg.blueprint .node.picked polygon { stroke: #fff; stroke-width: 6; }
 svg.blueprint .legend-title { font-size: 13px; font-weight: 700; text-anchor: start; fill: var(--text); }
 svg.blueprint .legend-text { font-size: 12px; text-anchor: start; fill: var(--text-dim); }
 svg.blueprint .legend polygon { stroke-width: 1.5; }
+
+/* 藍圖分頁 */
+.bp-tabs { display: flex; gap: 8px; margin: 8px 0; }
+.bp-tabs .bp-tab { flex: 1; padding: 8px 0; border-radius: 10px; border: 1px solid var(--bp-line); background: transparent; color: var(--text-dim); font: inherit; cursor: pointer; }
+.bp-tabs .bp-tab.on { background: var(--pikmin-blue); border-color: var(--pikmin-blue); color: #fff; font-weight: 700; }
