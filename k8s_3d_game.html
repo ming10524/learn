@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
@@ -372,4 +371,1450 @@
             <span class="text-[11px] font-bold text-slate-300">宣告式配置範例 (YAML)</span>
             <span class="font-mono-code text-[10px] text-sky-400">kubectl describe</span>
           </div>
-          <pre id="inspector-yaml" class="bg-slate-950 border border-slate
+          <pre id="inspector-yaml" class="bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono-code text-[11px] text-emerald-300 overflow-x-auto leading-relaxed"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈窗 4：30 關卡題庫目錄與存檔管理 -->
+  <div id="modal-catalog" class="panel-hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-panel rounded-2xl w-full max-w-lg max-h-[84dvh] flex flex-col overflow-hidden border-amber-400/40 shadow-2xl">
+      <div class="px-4 py-3 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-white">🏆 30 道 K8s 實戰闖關目錄</h3>
+          <p class="text-[11px] text-amber-300 mt-0.5">已完成 <span id="catalog-summary-count">0</span> / 30 題 ｜ 累積積分：<span id="catalog-summary-score">0</span></p>
+        </div>
+        <button type="button" data-action="close-catalog" class="touch-btn w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-base font-bold flex items-center justify-center shrink-0">✕</button>
+      </div>
+
+      <div id="catalog-grid" class="p-3 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+
+      <div class="px-4 py-2.5 bg-slate-900/90 border-t border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <span class="text-[10px] text-slate-400">進度自動儲存於本機瀏覽器</span>
+        <button id="btn-reset-progress" type="button" data-action="reset-progress" class="touch-btn px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/50 text-rose-200 text-xs font-bold">
+          重置全部進度
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      try {
+        // =========================================================================
+        // 1. 元件知識庫與 YAML 範本定義
+        // =========================================================================
+        const COMPONENT_DOCS = {
+          users: {
+            badge: 'EXTERNAL TRAFFIC',
+            title: '外部使用者 (External Clients)',
+            desc: '來自網際網路或行動裝置的終端用戶請求，透過 HTTPS 存取叢集對外暴露的 Ingress 入口域名。',
+            yaml: `apiVersion: v1\nkind: Endpoint\nmetadata:\n  name: external-clients\nsubsets:\n  - addresses:\n      - ip: 203.0.113.10\n    ports:\n      - port: 443\n        protocol: HTTPS`
+          },
+          ingress: {
+            badge: 'NETWORKING / INGRESS',
+            title: 'Ingress Controller (流量閘道)',
+            desc: '管理叢集外部進入內部服務的 HTTP/HTTPS 路由規則，負責 TLS 終止、域名分流與路徑轉發至對應的 Service。',
+            yaml: `apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: web-ingress\nspec:\n  rules:\n    - host: app.example.tw\n      http:\n        paths:\n          - path: /\n            pathType: Prefix\n            backend:\n              service:\n                name: web-service\n                port:\n                  number: 80`
+          },
+          service: {
+            badge: 'SERVICE DISCOVERY',
+            title: 'Service (ClusterIP 負載均衡)',
+            desc: '為動態變動的 Pod 群組提供穩定的虛擬 IP 與 DNS 名稱，並透過 Round-Robin（輪詢）將請求平均分流至所有健康就緒的 Pod。',
+            yaml: `apiVersion: v1\nkind: Service\nmetadata:\n  name: web-service\nspec:\n  type: ClusterIP\n  selector:\n    app: web-app\n  ports:\n    - port: 80\n      targetPort: 8080`
+          },
+          apiserver: {
+            badge: 'CONTROL PLANE',
+            title: 'kube-apiserver (叢集神經中樞)',
+            desc: 'Kubernetes 控制平面的唯一對外入口，所有 kubectl 指令、調度器與節點狀態回報都必須經過 API Server 驗證並寫入 etcd。',
+            yaml: `apiVersion: v1\nkind: Pod\nmetadata:\n  name: kube-apiserver\n  namespace: kube-system\nspec:\n  containers:\n    - name: kube-apiserver\n      image: registry.k8s.io/kube-apiserver:v1.30.0\n      command:\n        - kube-apiserver\n        - --etcd-servers=https://127.0.0.1:2379`
+          },
+          etcd: {
+            badge: 'CONTROL PLANE / STORAGE',
+            title: 'etcd (分散式狀態資料庫)',
+            desc: '高可用鍵值（Key-Value）資料庫，完整保存整個 Kubernetes 叢集的所有資源配置、密鑰與即時狀態快照。',
+            yaml: `apiVersion: v1\nkind: Pod\nmetadata:\n  name: etcd-master\n  namespace: kube-system\nspec:\n  containers:\n    - name: etcd\n      image: registry.k8s.io/etcd:3.5.12-0\n      volumeMounts:\n        - mountPath: /var/lib/etcd\n          name: etcd-data`
+          },
+          scheduler: {
+            badge: 'CONTROL PLANE',
+            title: 'kube-scheduler (智慧調度器)',
+            desc: '持續監聽尚未綁定節點的新建 Pod，依據 CPU/記憶體資源需求、親和性規則與節點健康度選出最適合的 Worker Node。',
+            yaml: `apiVersion: kubescheduler.config.k8s.io/v1\nkind: KubeSchedulerConfiguration\nprofiles:\n  - schedulerName: default-scheduler\n    plugins:\n      score:\n        enabled:\n          - name: NodeResourcesBalancedAllocation`
+          },
+          controller: {
+            badge: 'CONTROL PLANE',
+            title: 'kube-controller-manager (控制迴圈)',
+            desc: '內建 ReplicaSet、Node、Deployment 等控制器迴圈，不斷比對「期望狀態（Spec）」與「實際狀態（Status）」並自動修復偏差。',
+            yaml: `apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web-app\nspec:\n  replicas: 2\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxUnavailable: 0\n      maxSurge: 1`
+          },
+          node1: {
+            badge: 'WORKER NODE 1',
+            title: 'Worker Node 1 (工作節點 1)',
+            desc: '實際執行容器化應用的運算主機，內建 Kubelet（向 API Server 回報並啟動容器）與 Kube-Proxy（維護網路轉發規則）。',
+            yaml: `apiVersion: v1\nkind: Node\nmetadata:\n  name: worker-node-1\n  labels:\n    kubernetes.io/hostname: worker-node-1\nstatus:\n  capacity:\n    cpu: "4"\n    memory: "16Gi"`
+          },
+          node2: {
+            badge: 'WORKER NODE 2',
+            title: 'Worker Node 2 (工作節點 2)',
+            desc: '第二台高可用工作節點，當 Worker Node 1 發生故障或進行維護排空（Drain）時，可無縫承接重新調度的 Pod 工作負載。',
+            yaml: `apiVersion: v1\nkind: Node\nmetadata:\n  name: worker-node-2\n  labels:\n    kubernetes.io/hostname: worker-node-2\nstatus:\n  capacity:\n    cpu: "4"\n    memory: "16Gi"`
+          },
+          kubelet1: {
+            badge: 'NODE 1 AGENT',
+            title: 'Kubelet (Node 1 節點代理)',
+            desc: '運行在 Worker Node 1 上的核心節點代理程式，負責與 kube-apiserver 通訊、接收 PodSpec 指令並透過容器執行時期（CRI）啟動與監控容器健康。',
+            yaml: `apiVersion: kubelet.config.k8s.io/v1beta1\nkind: KubeletConfiguration\nmetadata:\n  name: kubelet-worker-node-1\naddress: 0.0.0.0\nport: 10250\nclusterDNS:\n  - 10.96.0.10\nruntimeRequestTimeout: 2m0s`
+          },
+          kubelet2: {
+            badge: 'NODE 2 AGENT',
+            title: 'Kubelet (Node 2 節點代理)',
+            desc: '運行在 Worker Node 2 上的核心節點代理程式，持續向 Control Plane 回報節點狀態與 Pod 運行指標，確保節點上的容器維持期望狀態。',
+            yaml: `apiVersion: kubelet.config.k8s.io/v1beta1\nkind: KubeletConfiguration\nmetadata:\n  name: kubelet-worker-node-2\naddress: 0.0.0.0\nport: 10250\nclusterDNS:\n  - 10.96.0.10\nruntimeRequestTimeout: 2m0s`
+          }
+        };
+
+        // =========================================================================
+        // 2. 30 道循序漸進 K8s 實戰關卡定義
+        // =========================================================================
+        const LEVELS = [
+          { id: 1, tier: '階段 1：基礎架構', points: 100, title: '認識叢集中樞 kube-apiserver', desc: '長按（0.45秒）或雙擊後方紫色多面體「API Server」檢視其架構職責與 YAML 設定！', goalLabel: '目標：檢視 kube-apiserver 詳情', target: 1, setup: { ingress: true, rps: 2, replicas: 2, version: 'v1', node1: true }, check: (s, m) => m.inspected.has('apiserver') ? 1 : 0 },
+          { id: 2, tier: '階段 1：基礎架構', points: 100, title: '檢查分散式狀態庫 etcd', desc: '長按或雙擊金黃色圓柱「etcd」，了解叢集狀態是如何被持久化儲存的。', goalLabel: '目標：檢視 etcd 詳情', target: 1, setup: { ingress: true, rps: 2, replicas: 2, version: 'v1', node1: true }, check: (s, m) => m.inspected.has('etcd') ? 1 : 0 },
+          { id: 3, tier: '階段 1：基礎架構', points: 120, title: '開啟 Ingress 外部流量閘道', desc: '外部請求目前被 Ingress 阻擋！打開「⚡ 維運控制台」點擊「🔀 Ingress」恢復導通。', goalLabel: '目標：開啟 Ingress 並處理 8 個請求', target: 8, setup: { ingress: false, rps: 4, replicas: 2, version: 'v1', node1: true }, check: (s, m) => s.ingressEnabled ? Math.min(8, m.delivered) : 0 },
+          { id: 4, tier: '階段 1：基礎架構', points: 120, title: '檢視 Service 負載均衡機制', desc: '觀察藍色光球如何經由 Service 分流，並長按或雙擊「Service」檢視 ClusterIP 規格。', goalLabel: '目標：檢視 Service 詳情', target: 1, setup: { ingress: true, rps: 3, replicas: 2, version: 'v1', node1: true }, check: (s, m) => m.inspected.has('service') ? 1 : 0 },
+          { id: 5, tier: '階段 1：基礎架構', points: 150, title: '首次手動水平擴容 (Scale Out)', desc: '打開「⚡ 維運控制台」，點擊「➕ 擴容 (+1)」將 Deployment 副本數擴展至 3 個 Pods。', goalLabel: '目標：健康運行 3 個 Pods', target: 3, setup: { ingress: true, rps: 3, replicas: 2, version: 'v1', node1: true }, check: (s, m, pods) => Math.min(3, pods.length) },
+          { id: 6, tier: '階段 1：基礎架構', points: 150, title: '探索運算節點 NODE 1', desc: '長按或雙擊「🖥️ NODE 1」或「🤖 Kubelet」標示，檢視運算節點資源規格。', goalLabel: '目標：檢視 Node 1 或 Kubelet 詳情', target: 1, setup: { ingress: true, rps: 3, replicas: 3, version: 'v1', node1: true }, check: (s, m) => (m.inspected.has('node1') || m.inspected.has('kubelet1')) ? 1 : 0 },
+
+          { id: 7, tier: '階段 2：水平擴展', points: 180, title: '應對活動促銷流量翻倍', desc: '背景流量提升至 6 req/s，請將副本擴容至至少 4 個 Pods 並維持 SLA ≥ 95%。', goalLabel: '目標：≥4 Pods 且處理 15 個請求', target: 15, setup: { ingress: true, rps: 6, replicas: 2, version: 'v1', node1: true }, check: (s, m, pods) => (pods.length >= 4 && s.sla >= 95) ? Math.min(15, m.delivered) : 0 },
+          { id: 8, tier: '階段 2：水平擴展', points: 180, title: '發送突發流量脈衝測試', desc: '在「⚡ 維運控制台」點擊「🚀 發送突發流量 (+12)」，並確保有足夠 Pods 吸收流量！', goalLabel: '目標：發送突發流量並處理 18 個請求', target: 18, setup: { ingress: true, rps: 4, replicas: 4, version: 'v1', node1: true }, check: (s, m) => m.burstCount >= 1 ? Math.min(18, m.delivered) : 0 },
+          { id: 9, tier: '階段 2：水平擴展', points: 200, title: '離峰時段資源精簡縮容', desc: '深夜流量降至 1 req/s，請使用「➖ 縮容 (-1)」將副本縮減至 2 個 Pods 節省成本。', goalLabel: '目標：將副本精簡為 2 個 Pods', target: 1, setup: { ingress: true, rps: 1, replicas: 5, version: 'v1', node1: true }, check: (s, m, pods) => (s.targetReplicas === 2 && pods.length === 2) ? 1 : 0 },
+          { id: 10, tier: '階段 2：水平擴展', points: 200, title: '檢視智慧調度器 Scheduler', desc: '擴容至 4 個 Pods 後，長按或雙擊「Scheduler」了解 K8s 如何將 Pod 平均分配至兩台 Node。', goalLabel: '目標：≥4 Pods 並檢視 Scheduler', target: 1, setup: { ingress: true, rps: 3, replicas: 2, version: 'v1', node1: true }, check: (s, m, pods) => (pods.length >= 4 && m.inspected.has('scheduler')) ? 1 : 0 },
+          { id: 11, tier: '階段 2：水平擴展', points: 220, title: '滿載 6 副本極限吞吐測試', desc: '將副本擴展至上限 6 個 Pods，並將背景流量滑桿調高至 ≥ 9 req/s！', goalLabel: '目標：6 Pods 且流量 ≥9 RPS 處理 20 請求', target: 20, setup: { ingress: true, rps: 4, replicas: 3, version: 'v1', node1: true }, check: (s, m, pods) => (pods.length === 6 && s.rps >= 9) ? Math.min(20, m.delivered) : 0 },
+          { id: 12, tier: '階段 2：水平擴展', points: 220, title: '高負載下維持 98% 以上 SLA', desc: '目前流量高達 10 req/s 但僅有 2 個 Pods！迅速擴容至 5 個以上 Pods 拯救可用性。', goalLabel: '目標：≥5 Pods 且 SLA ≥ 98% 處理 20 請求', target: 20, setup: { ingress: true, rps: 10, replicas: 2, version: 'v1', node1: true }, check: (s, m, pods) => (pods.length >= 5 && s.sla >= 98) ? Math.min(20, m.delivered) : 0 },
+
+          { id: 13, tier: '階段 3：故障自癒', points: 240, title: '見證 ReplicaSet 自動修復能力', desc: '在控制台點擊「💀 隨機終止 Pod」，觀察 Controller 如何偵測缺口並自動重建新 Pod。', goalLabel: '目標：執行 1 次 Pod 終止並恢復 3 Pods', target: 1, setup: { ingress: true, rps: 4, replicas: 3, version: 'v1', node1: true }, check: (s, m, pods) => (m.killedPods >= 1 && pods.length === 3) ? 1 : 0 },
+          { id: 14, tier: '階段 3：故障自癒', points: 240, title: '檢視控制迴圈 Controller Manager', desc: '長按或雙擊「Controller」檢視 Deployment 與 ReplicaSet 控制器如何維持期望狀態。', goalLabel: '目標：檢視 Controller 詳情', target: 1, setup: { ingress: true, rps: 3, replicas: 3, version: 'v1', node1: true }, check: (s, m) => m.inspected.has('controller') ? 1 : 0 },
+          { id: 15, tier: '階段 3：故障自癒', points: 260, title: '模擬 Worker Node 1 硬體斷線', desc: '點擊「🔌 模擬 Node 1 斷線」，觀察原本在 Node 1 上的 Pods 如何自動遷移至 Node 2！', goalLabel: '目標：斷線 Node 1 並讓所有 Pods 在 Node 2 就緒', target: 1, setup: { ingress: true, rps: 4, replicas: 4, version: 'v1', node1: true }, check: (s, m, pods) => (!s.node1Online && pods.length === 4 && pods.every(p => p.node === 2)) ? 1 : 0 },
+          { id: 16, tier: '階段 3：故障自癒', points: 260, title: '修復離線節點恢復雙機備援', desc: 'Node 1 目前處於離線狀態，請點擊「✅ 恢復 Node 1 上線」讓叢集重回高可用架構。', goalLabel: '目標：恢復 Node 1 上線並處理 12 請求', target: 12, setup: { ingress: true, rps: 5, replicas: 4, version: 'v1', node1: false }, check: (s, m) => s.node1Online ? Math.min(12, m.delivered) : 0 },
+          { id: 17, tier: '階段 3：故障自癒', points: 280, title: '連續混沌故障壓力測試', desc: '在 6 req/s 流量下連續終止 2 次 Pod，確保叢集自癒後仍維持 4 個健康 Pods。', goalLabel: '目標：終止 ≥2 次 Pod 並恢復 4 Pods', target: 2, setup: { ingress: true, rps: 6, replicas: 4, version: 'v1', node1: true }, check: (s, m, pods) => (pods.length === 4) ? Math.min(2, m.killedPods) : 0 },
+          { id: 18, tier: '階段 3：故障自癒', points: 280, title: '單節點極限承載演練', desc: '先擴容至 5 個 Pods 再斷線 Node 1，驗證 Node 2 獨立承載全部 5 個副本並處理 15 個請求。', goalLabel: '目標：Node 1 離線且 5 Pods 處理 15 請求', target: 15, setup: { ingress: true, rps: 6, replicas: 3, version: 'v1', node1: true }, check: (s, m, pods) => (!s.node1Online && pods.length === 5) ? Math.min(15, m.delivered) : 0 },
+
+          { id: 19, tier: '階段 4：滾動更新', points: 300, title: '執行首次零停機滾動更新', desc: '在「⚡ 維運控制台」點擊「🔄 滾動更新」，將所有 Pods 從 v1 平滑升級至 v2。', goalLabel: '目標：所有 Pods 升級至 v2 版本', target: 1, setup: { ingress: true, rps: 3, replicas: 3, version: 'v1', node1: true }, check: (s, m, pods) => (s.version === 'v2' && pods.length === 3 && pods.every(p => p.version === 'v2')) ? 1 : 0 },
+          { id: 20, tier: '階段 4：滾動更新', points: 300, title: '檢視升級後的 v2 Pod 規格', desc: '長按或雙擊任一個已升級為「(v2)」的綠色 Pod 方塊，檢視其最新容器映像檔標籤。', goalLabel: '目標：檢視任一 v2 Pod 詳情', target: 1, setup: { ingress: true, rps: 3, replicas: 3, version: 'v2', node1: true }, check: (s, m) => m.inspectedPodV2 ? 1 : 0 },
+          { id: 21, tier: '階段 4：滾動更新', points: 320, title: '版本回滾 (Rollback) 演練', desc: '假設新版發現異常，請再次點擊「🔄 滾動更新」將叢集安全回滾至穩定版 v1。', goalLabel: '目標：全部 4 個 Pods 回滾至 v1', target: 1, setup: { ingress: true, rps: 4, replicas: 4, version: 'v2', node1: true }, check: (s, m, pods) => (s.version === 'v1' && pods.length === 4 && pods.every(p => p.version === 'v1')) ? 1 : 0 },
+          { id: 22, tier: '階段 4：滾動更新', points: 320, title: '高流量期間先擴容再升級', desc: '目前流量 8 req/s，請先擴容至 ≥5 Pods 再升級至 v2，確保全程 SLA ≥ 96%。', goalLabel: '目標：≥5 Pods 升級至 v2 且 SLA ≥ 96%', target: 1, setup: { ingress: true, rps: 8, replicas: 2, version: 'v1', node1: true }, check: (s, m, pods) => (s.version === 'v2' && pods.length >= 5 && s.sla >= 96 && pods.every(p => p.version === 'v2')) ? 1 : 0 },
+          { id: 23, tier: '階段 4：滾動更新', points: 340, title: '升級期間突發流量考驗', desc: '觸發滾動更新至 v2 並發送 1 次突發流量，順利消化 20 個請求。', goalLabel: '目標：v2 上線＋突發流量處理 20 請求', target: 20, setup: { ingress: true, rps: 5, replicas: 4, version: 'v1', node1: true }, check: (s, m, pods) => (s.version === 'v2' && m.burstCount >= 1 && pods.every(p => p.version === 'v2')) ? Math.min(20, m.delivered) : 0 },
+          { id: 24, tier: '階段 4：滾動更新', points: 340, title: '6 副本大規模叢集版本發布', desc: '將副本擴容至 6 個並全數升級為 v2，完成大規模無中斷發布。', goalLabel: '目標：6 個 Pods 全數運行 v2', target: 6, setup: { ingress: true, rps: 6, replicas: 3, version: 'v1', node1: true }, check: (s, m, pods) => (s.version === 'v2') ? pods.filter(p => p.version === 'v2').length : 0 },
+
+          { id: 25, tier: '階段 5：架構師認證', points: 360, title: '雙重危機：Ingress 關閉＋流量洪峰', desc: 'Ingress 意外關閉且流量高達 9 req/s！開啟 Ingress 並擴容至 ≥5 Pods 挽救 SLA。', goalLabel: '目標：開啟 Ingress＋≥5 Pods 處理 20 請求', target: 20, setup: { ingress: false, rps: 9, replicas: 2, version: 'v1', node1: true }, check: (s, m, pods) => (s.ingressEnabled && pods.length >= 5) ? Math.min(20, m.delivered) : 0 },
+          { id: 26, tier: '階段 5：架構師認證', points: 360, title: '單節點故障期間執行緊急升級', desc: '在 Node 1 離線狀態下，維持 4 個 Pods 並完成 v1 ➔ v2 滾動更新。', goalLabel: '目標：Node 1 離線且 4 Pods 全數升級 v2', target: 1, setup: { ingress: true, rps: 5, replicas: 4, version: 'v1', node1: false }, check: (s, m, pods) => (!s.node1Online && s.version === 'v2' && pods.length === 4 && pods.every(p => p.version === 'v2')) ? 1 : 0 },
+          { id: 27, tier: '階段 5：架構師認證', points: 380, title: '全鏈路架構健檢巡禮', desc: '依序檢視「Ingress」、「Service」、「API Server」與「etcd」四個核心組件詳情。', goalLabel: '目標：完成 4 大核心組件檢視', target: 4, setup: { ingress: true, rps: 4, replicas: 3, version: 'v2', node1: true }, check: (s, m) => ['ingress', 'service', 'apiserver', 'etcd'].filter(k => m.inspected.has(k)).length },
+          { id: 28, tier: '階段 5：架構師認證', points: 400, title: '混沌工程＋高併發極限生存', desc: '在 10 req/s 高流量下擴容至 6 Pods，經歷 1 次 Pod 終止後仍穩定處理 25 個請求。', goalLabel: '目標：6 Pods＋終止演練後處理 25 請求', target: 25, setup: { ingress: true, rps: 10, replicas: 3, version: 'v2', node1: true }, check: (s, m, pods) => (pods.length === 6 && m.killedPods >= 1) ? Math.min(25, m.delivered) : 0 },
+          { id: 29, tier: '階段 5：架構師認證', points: 420, title: '全叢集災難復原總演習', desc: '開啟 Ingress、恢復 Node 1 上線、擴容至 5 Pods 並全數升級至 v2 版本！', goalLabel: '目標：雙節點上線＋5 Pods 全數 v2', target: 1, setup: { ingress: false, rps: 6, replicas: 2, version: 'v1', node1: false }, check: (s, m, pods) => (s.ingressEnabled && s.node1Online && s.version === 'v2' && pods.length >= 5 && pods.every(p => p.version === 'v2')) ? 1 : 0 },
+          { id: 30, tier: '階段 5：架構師認證', points: 500, title: '首席雲端架構師最終認證', desc: '在 11 req/s 峰值與突發流量下，以 6 個 v2 Pods 維持 ≥ 98% SLA 並處理 30 個請求！', goalLabel: '目標：6 v2 Pods＋突發流量處理 30 請求', target: 30, setup: { ingress: true, rps: 11, replicas: 4, version: 'v1', node1: true }, check: (s, m, pods) => (s.version === 'v2' && pods.length === 6 && pods.every(p => p.version === 'v2') && m.burstCount >= 1 && s.sla >= 98) ? Math.min(30, m.delivered) : 0 }
+        ];
+
+        // =========================================================================
+        // 3. 存檔與應用程式狀態管理
+        // =========================================================================
+        const STORAGE_KEY = 'k8s_3d_game_progress_v4';
+        function loadSavedProgress() {
+          try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed.completedLevels)) {
+                return {
+                  completedLevels: parsed.completedLevels.filter(n => Number.isInteger(n) && n >= 1 && n <= 30),
+                  currentLevel: Math.min(30, Math.max(1, parseInt(parsed.currentLevel, 10) || 1))
+                };
+              }
+            }
+          } catch (e) {}
+          return { completedLevels: [], currentLevel: 1 };
+        }
+
+        const savedData = loadSavedProgress();
+        function calcScoreFromCompleted(completedArr) {
+          let sum = 0;
+          completedArr.forEach(lvlId => {
+            const found = LEVELS.find(l => l.id === lvlId);
+            if (found) sum += found.points;
+          });
+          return sum;
+        }
+
+        const state = {
+          mode: 'sandbox',
+          ingressEnabled: true,
+          rps: 3,
+          targetReplicas: 2,
+          version: 'v1',
+          node1Online: true,
+          selectedId: 'apiserver',
+          completedLevels: savedData.completedLevels,
+          currentLevel: savedData.currentLevel,
+          score: calcScoreFromCompleted(savedData.completedLevels),
+          levelJustCleared: false,
+          totalRequests: 0,
+          successRequests: 0,
+          sla: 100.0,
+          logsDrawerHeight: 250,
+          logsExpanded: false
+        };
+
+        let missionMetrics = {
+          inspected: new Set(),
+          inspectedPodV2: false,
+          delivered: 0,
+          burstCount: 0,
+          killedPods: 0
+        };
+
+        function resetMissionMetrics() {
+          missionMetrics = {
+            inspected: new Set(),
+            inspectedPodV2: false,
+            delivered: 0,
+            burstCount: 0,
+            killedPods: 0
+          };
+        }
+
+        function persistProgress() {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+              completedLevels: state.completedLevels,
+              currentLevel: state.currentLevel
+            }));
+          } catch (e) {}
+        }
+
+        // =========================================================================
+        // 4. Three.js 3D 場景建構
+        // =========================================================================
+        const container = document.getElementById('canvas-container');
+        const labelsLayer = document.getElementById('labels-layer');
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050a14);
+        scene.fog = new THREE.FogExp2(0x050a14, 0.015);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 160);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.07;
+        controls.maxPolarAngle = Math.PI * 0.46;
+        controls.minDistance = 10;
+        controls.maxDistance = 54;
+
+        function fitCameraToViewport(forceReset = false) {
+          const isPortrait = window.innerHeight > window.innerWidth;
+          if (forceReset || !fitCameraToViewport._initialized) {
+            if (isPortrait) {
+              camera.position.set(0, 30.5, 25.5);
+              controls.target.set(0, 0, -1.6);
+            } else {
+              camera.position.set(0, 23.5, 22.5);
+              controls.target.set(0, 0, -2.0);
+            }
+            controls.update();
+            fitCameraToViewport._initialized = true;
+          }
+        }
+        fitCameraToViewport(true);
+
+        // 燈光與地面網格
+        scene.add(new THREE.AmbientLight(0x94a3b8, 0.95));
+        const dirLight = new THREE.DirectionalLight(0x38bdf8, 1.15);
+        dirLight.position.set(12, 26, 14);
+        scene.add(dirLight);
+        const backLight = new THREE.DirectionalLight(0xa855f7, 0.65);
+        backLight.position.set(-14, 18, -16);
+        scene.add(backLight);
+
+        const gridHelper = new THREE.GridHelper(56, 28, 0x1e293b, 0x0f172a);
+        gridHelper.position.y = -0.05;
+        scene.add(gridHelper);
+
+        // 互動碰撞陣列與物件註冊表
+        const clickableMeshes = [];
+        const objectRegistry = {};
+        const floatingLabels = [];
+
+        function createFloatingLabel(id, text, anchorPos, isZoneBanner = false, targetId = id, priority = 10) {
+          const el = document.createElement('div');
+          el.className = `floating-label ${isZoneBanner ? 'zone-banner bg-slate-900/90 border border-sky-400/50 text-sky-200' : 'bg-slate-950/90 border border-slate-600/80 text-slate-100 shadow-md'}`;
+          el.textContent = text;
+          el.dataset.targetId = targetId;
+          labelsLayer.appendChild(el);
+          const item = { id, targetId, el, anchorPos, isZoneBanner, priority, visible: true };
+          floatingLabels.push(item);
+          return item;
+        }
+
+        function createZonePlatform(x, z, w, d, borderColor, fillColor) {
+          const group = new THREE.Group();
+          group.position.set(x, 0, z);
+          const base = new THREE.Mesh(
+            new THREE.BoxGeometry(w, 0.24, d),
+            new THREE.MeshStandardMaterial({ color: fillColor, roughness: 0.75, metalness: 0.2 })
+          );
+          base.position.y = 0.12;
+          group.add(base);
+
+          const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.26, d));
+          const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: borderColor }));
+          line.position.y = 0.13;
+          group.add(line);
+          scene.add(group);
+          return group;
+        }
+
+        function registerInteractiveNode(id, mesh, labelText, hitboxScale = 1.5, labelOffsetY = 1.65, priority = 10) {
+          mesh.userData.componentId = id;
+          scene.add(mesh);
+
+          const hitGeo = new THREE.SphereGeometry(hitboxScale, 12, 12);
+          const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+          const hitbox = new THREE.Mesh(hitGeo, hitMat);
+          hitbox.position.copy(mesh.position);
+          hitbox.userData.componentId = id;
+          scene.add(hitbox);
+          clickableMeshes.push(hitbox);
+
+          const anchor = mesh.position.clone().add(new THREE.Vector3(0, labelOffsetY, 0));
+          const labelObj = createFloatingLabel(id, labelText, anchor, false, id, priority);
+          objectRegistry[id] = { mesh, hitbox, labelObj };
+          return mesh;
+        }
+
+        // 選取高亮光環
+        const selectionRingGroup = new THREE.Group();
+        const ringMesh = new THREE.Mesh(
+          new THREE.RingGeometry(1.15, 1.48, 32),
+          new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.88 })
+        );
+        ringMesh.rotation.x = -Math.PI / 2;
+        ringMesh.position.y = 0.28;
+        selectionRingGroup.add(ringMesh);
+        scene.add(selectionRingGroup);
+
+        // --- A. Control Plane (MASTER) ---
+        createZonePlatform(0, -8.5, 13.6, 7.6, 0xa855f7, 0x160f29);
+        createFloatingLabel('zone-cp', 'CONTROL PLANE (MASTER)', new THREE.Vector3(0, 1.85, -12.3), true, 'apiserver', 25);
+
+        const etcdMesh = registerInteractiveNode(
+          'etcd',
+          new THREE.Mesh(
+            new THREE.CylinderGeometry(0.95, 0.95, 1.5, 24),
+            new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x78350f, emissiveIntensity: 0.45, roughness: 0.3 })
+          ),
+          '💾 etcd', 1.5, 1.55, 14
+        );
+        etcdMesh.position.set(-4.2, 0.95, -9.8);
+        objectRegistry['etcd'].hitbox.position.copy(etcdMesh.position);
+        objectRegistry['etcd'].labelObj.anchorPos.set(-4.2, 2.35, -9.8);
+
+        const apiMesh = registerInteractiveNode(
+          'apiserver',
+          new THREE.Mesh(
+            new THREE.DodecahedronGeometry(1.15, 0),
+            new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x581c87, emissiveIntensity: 0.55, roughness: 0.25 })
+          ),
+          '🧠 API Server', 1.6, 1.7, 16
+        );
+        apiMesh.position.set(3.8, 1.15, -9.8);
+        objectRegistry['apiserver'].hitbox.position.copy(apiMesh.position);
+        objectRegistry['apiserver'].labelObj.anchorPos.set(3.8, 2.55, -9.8);
+
+        const schedMesh = registerInteractiveNode(
+          'scheduler',
+          new THREE.Mesh(
+            new THREE.OctahedronGeometry(1.0, 0),
+            new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x164e63, emissiveIntensity: 0.45, roughness: 0.3 })
+          ),
+          '📅 Scheduler', 1.5, 1.55, 14
+        );
+        schedMesh.position.set(-3.8, 1.0, -6.3);
+        objectRegistry['scheduler'].hitbox.position.copy(schedMesh.position);
+        objectRegistry['scheduler'].labelObj.anchorPos.set(-3.8, 2.35, -6.3);
+
+        const ctrlMesh = registerInteractiveNode(
+          'controller',
+          new THREE.Mesh(
+            new THREE.BoxGeometry(1.45, 1.45, 1.45),
+            new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0x831843, emissiveIntensity: 0.45, roughness: 0.3 })
+          ),
+          '⚙️ Controller', 1.5, 1.55, 14
+        );
+        ctrlMesh.position.set(4.2, 0.95, -6.3);
+        objectRegistry['controller'].hitbox.position.copy(ctrlMesh.position);
+        objectRegistry['controller'].labelObj.anchorPos.set(4.2, 2.35, -6.3);
+
+        // --- B. Edge & Service 平台 ---
+        createZonePlatform(-7.6, 1.6, 5.2, 10.6, 0x38bdf8, 0x0b192c);
+        createFloatingLabel('zone-edge', 'EDGE & SERVICE', new THREE.Vector3(-7.6, 1.75, -3.7), true, 'ingress', 24);
+
+        const usersMesh = registerInteractiveNode(
+          'users',
+          new THREE.Mesh(
+            new THREE.SphereGeometry(0.95, 24, 24),
+            new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0369a1, emissiveIntensity: 0.55 })
+          ),
+          '🌐 外部使用者', 1.5, 1.55, 13
+        );
+        usersMesh.position.set(-7.6, 1.05, -1.8);
+        objectRegistry['users'].hitbox.position.copy(usersMesh.position);
+        objectRegistry['users'].labelObj.anchorPos.set(-7.6, 2.35, -1.8);
+
+        const ingressMesh = registerInteractiveNode(
+          'ingress',
+          new THREE.Mesh(
+            new THREE.CylinderGeometry(1.05, 1.05, 1.15, 6),
+            new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x065f46, emissiveIntensity: 0.5 })
+          ),
+          '🔀 Ingress', 1.55, 1.55, 15
+        );
+        ingressMesh.position.set(-7.6, 0.85, 1.6);
+        objectRegistry['ingress'].hitbox.position.copy(ingressMesh.position);
+        objectRegistry['ingress'].labelObj.anchorPos.set(-7.6, 2.15, 1.6);
+
+        const serviceMesh = registerInteractiveNode(
+          'service',
+          new THREE.Mesh(
+            new THREE.TorusGeometry(0.92, 0.3, 14, 28),
+            new THREE.MeshStandardMaterial({ color: 0x6366f1, emissive: 0x312e81, emissiveIntensity: 0.55 })
+          ),
+          '⚖️ Service', 1.55, 1.55, 15
+        );
+        serviceMesh.position.set(-7.6, 1.05, 5.0);
+        objectRegistry['service'].hitbox.position.copy(serviceMesh.position);
+        objectRegistry['service'].labelObj.anchorPos.set(-7.6, 2.35, 5.0);
+
+        // --- C. Worker Nodes (NODE 1 & NODE 2) ---
+        const node1Base = createZonePlatform(0.4, 2.2, 6.2, 9.4, 0x3b82f6, 0x0b162c);
+        const node1Hitbox = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.8, 9.0), new THREE.MeshBasicMaterial({ visible: false }));
+        node1Hitbox.position.set(0.4, 0.4, 2.2);
+        node1Hitbox.userData.componentId = 'node1';
+        scene.add(node1Hitbox);
+        clickableMeshes.push(node1Hitbox);
+        const node1ZoneLabel = createFloatingLabel('zone-node1', '🖥️ NODE 1', new THREE.Vector3(0.4, 1.75, -2.5), true, 'node1', 24);
+        objectRegistry['node1'] = { mesh: node1Base, hitbox: node1Hitbox, labelObj: node1ZoneLabel };
+
+        const node2Base = createZonePlatform(7.6, 2.2, 6.2, 9.4, 0x3b82f6, 0x0b162c);
+        const node2Hitbox = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.8, 9.0), new THREE.MeshBasicMaterial({ visible: false }));
+        node2Hitbox.position.set(7.6, 0.4, 2.2);
+        node2Hitbox.userData.componentId = 'node2';
+        scene.add(node2Hitbox);
+        clickableMeshes.push(node2Hitbox);
+        const node2ZoneLabel = createFloatingLabel('zone-node2', '🖥️ NODE 2', new THREE.Vector3(7.6, 1.75, -2.5), true, 'node2', 24);
+        objectRegistry['node2'] = { mesh: node2Base, hitbox: node2Hitbox, labelObj: node2ZoneLabel };
+
+        // 補回 Worker Node 1 & Node 2 上的 Kubelet 代理節點組件
+        const kubelet1Mesh = registerInteractiveNode(
+          'kubelet1',
+          new THREE.Mesh(
+            new THREE.BoxGeometry(0.95, 0.95, 0.95),
+            new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0369a1, emissiveIntensity: 0.55, roughness: 0.3, metalness: 0.4 })
+          ),
+          '🤖 Kubelet', 1.35, 1.55, 13
+        );
+        kubelet1Mesh.position.set(1.9, 0.72, -1.3);
+        objectRegistry['kubelet1'].hitbox.position.copy(kubelet1Mesh.position);
+        objectRegistry['kubelet1'].labelObj.anchorPos.set(1.9, 1.75, -1.3);
+
+        const kubelet2Mesh = registerInteractiveNode(
+          'kubelet2',
+          new THREE.Mesh(
+            new THREE.BoxGeometry(0.95, 0.95, 0.95),
+            new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0369a1, emissiveIntensity: 0.55, roughness: 0.3, metalness: 0.4 })
+          ),
+          '🤖 Kubelet', 1.35, 1.55, 13
+        );
+        kubelet2Mesh.position.set(9.1, 0.72, -1.3);
+        objectRegistry['kubelet2'].hitbox.position.copy(kubelet2Mesh.position);
+        objectRegistry['kubelet2'].labelObj.anchorPos.set(9.1, 1.75, -1.3);
+
+        // 強化版關聯管線：加粗雙層發光管線與純流動光點（無靜態箭頭）
+        const flowPulses = [];
+        function createDirectedLink(p1, p2, color, radius = 0.08, pulseCount = 2) {
+          const start = p1.clone();
+          const end = p2.clone();
+          start.y = 0.48;
+          end.y = 0.48;
+
+          const curve = new THREE.LineCurve3(start, end);
+
+          const coreTube = new THREE.Mesh(
+            new THREE.TubeGeometry(curve, 12, radius, 10, false),
+            new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.92 })
+          );
+          scene.add(coreTube);
+
+          const glowTube = new THREE.Mesh(
+            new THREE.TubeGeometry(curve, 12, radius * 2.2, 10, false),
+            new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.22 })
+          );
+          scene.add(glowTube);
+
+          for (let i = 0; i < pulseCount; i++) {
+            const pulse = new THREE.Mesh(
+              new THREE.SphereGeometry(radius * 2.4, 12, 12),
+              new THREE.MeshBasicMaterial({ color: 0xffffff })
+            );
+            const halo = new THREE.Mesh(
+              new THREE.SphereGeometry(radius * 4.0, 12, 12),
+              new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.55 })
+            );
+            pulse.add(halo);
+            scene.add(pulse);
+            flowPulses.push({
+              mesh: pulse,
+              start: start,
+              end: end,
+              progress: i / pulseCount,
+              speed: 0.42
+            });
+          }
+        }
+
+        // Edge & Service 資料入口流向
+        createDirectedLink(usersMesh.position, ingressMesh.position, 0x38bdf8, 0.09, 2);
+        createDirectedLink(ingressMesh.position, serviceMesh.position, 0x10b981, 0.09, 2);
+
+        // Control Plane 真實控制流向（Scheduler / Controller 主動 Watch & Bind 至 API Server，由 API Server 寫入 etcd）
+        createDirectedLink(apiMesh.position, etcdMesh.position, 0xfbbf24, 0.085, 2);
+        createDirectedLink(schedMesh.position, apiMesh.position, 0x22d3ee, 0.075, 2);
+        createDirectedLink(ctrlMesh.position, apiMesh.position, 0xf472b6, 0.075, 2);
+
+        // 控制平面與 Worker Nodes（Kubelet）通訊管線
+        createDirectedLink(apiMesh.position, kubelet1Mesh.position, 0xc084fc, 0.07, 2);
+        createDirectedLink(apiMesh.position, kubelet2Mesh.position, 0xc084fc, 0.07, 2);
+
+        // =========================================================================
+        // 5. 事件日誌系統
+        // =========================================================================
+        const logsListEl = document.getElementById('logs-list');
+        function addEventLog(type, resource, msg) {
+          const now = new Date();
+          const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+          const isWarn = type === 'Warning';
+          const card = document.createElement('div');
+          card.className = `p-2 rounded-lg border ${isWarn ? 'bg-rose-950/40 border-rose-500/40' : 'bg-slate-900/80 border-slate-800'}`;
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2 text-[10px] mb-0.5">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="px-1.5 py-0.2 rounded font-bold ${isWarn ? 'bg-rose-500/25 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}">${type}</span>
+                <span class="text-sky-300 font-bold truncate">${resource}</span>
+              </div>
+              <span class="text-slate-500 shrink-0">${timeStr}</span>
+            </div>
+            <div class="text-slate-200 text-[11px] leading-snug break-words">${msg}</div>
+          `;
+          logsListEl.prepend(card);
+          while (logsListEl.children.length > 45) {
+            logsListEl.removeChild(logsListEl.lastChild);
+          }
+        }
+
+        // =========================================================================
+        // 6. 動態 Pods 管理與視覺化
+        // =========================================================================
+        let pods = [];
+        let podCounter = 1;
+        const POD_SLOTS_NODE1 = [
+          new THREE.Vector3(-1.1, 0.85, 0.8),
+          new THREE.Vector3(1.9, 0.85, 0.8),
+          new THREE.Vector3(-1.1, 0.85, 4.3),
+          new THREE.Vector3(1.9, 0.85, 4.3)
+        ];
+        const POD_SLOTS_NODE2 = [
+          new THREE.Vector3(6.1, 0.85, 0.8),
+          new THREE.Vector3(9.1, 0.85, 0.8),
+          new THREE.Vector3(6.1, 0.85, 4.3),
+          new THREE.Vector3(9.1, 0.85, 4.3)
+        ];
+
+        function spawnPod(versionOverride = null) {
+          const ver = versionOverride || state.version;
+          const n1Pods = pods.filter(p => p.node === 1);
+          const n2Pods = pods.filter(p => p.node === 2);
+
+          let targetNode = 2;
+          if (state.node1Online) {
+            targetNode = n1Pods.length <= n2Pods.length ? 1 : 2;
+            if (targetNode === 1 && n1Pods.length >= 4) targetNode = 2;
+            if (targetNode === 2 && n2Pods.length >= 4) targetNode = 1;
+          }
+          const slots = targetNode === 1 ? POD_SLOTS_NODE1 : POD_SLOTS_NODE2;
+          const usedIndices = new Set(pods.filter(p => p.node === targetNode).map(p => p.slotIdx));
+          let slotIdx = 0;
+          while (usedIndices.has(slotIdx) && slotIdx < slots.length) slotIdx++;
+          if (slotIdx >= slots.length) return null;
+
+          const id = `pod-${podCounter++}`;
+          const pos = slots[slotIdx].clone();
+          const colorHex = ver === 'v2' ? 0x10b981 : 0x6366f1;
+          const emissiveHex = ver === 'v2' ? 0x065f46 : 0x312e81;
+
+          const mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(1.15, 1.15, 1.15),
+            new THREE.MeshStandardMaterial({ color: colorHex, emissive: emissiveHex, emissiveIntensity: 0.55, roughness: 0.25 })
+          );
+          mesh.position.copy(pos);
+          mesh.scale.set(0.1, 0.1, 0.1);
+          mesh.userData.componentId = id;
+          scene.add(mesh);
+
+          const hitbox = new THREE.Mesh(new THREE.SphereGeometry(1.45, 10, 10), new THREE.MeshBasicMaterial({ visible: false }));
+          hitbox.position.copy(pos);
+          hitbox.userData.componentId = id;
+          scene.add(hitbox);
+          clickableMeshes.push(hitbox);
+
+          const labelObj = createFloatingLabel(id, `${id} (${ver})`, pos.clone().add(new THREE.Vector3(0, 1.35, 0)), false, id, 12);
+
+          const podObj = { id, node: targetNode, slotIdx, version: ver, mesh, hitbox, labelObj, targetScale: 1 };
+          pods.push(podObj);
+          objectRegistry[id] = podObj;
+
+          addEventLog('Normal', `Pod/${id}`, `已調度至 worker-node-${targetNode} 並啟動容器 (${ver})`);
+          return podObj;
+        }
+
+        function removePod(podObj, reason = '副本縮減 (Scale Down)') {
+          const idx = pods.indexOf(podObj);
+          if (idx === -1) return;
+          pods.splice(idx, 1);
+          scene.remove(podObj.mesh);
+          scene.remove(podObj.hitbox);
+          const hitIdx = clickableMeshes.indexOf(podObj.hitbox);
+          if (hitIdx !== -1) clickableMeshes.splice(hitIdx, 1);
+          if (podObj.labelObj && podObj.labelObj.el) podObj.labelObj.el.remove();
+          const lblIdx = floatingLabels.indexOf(podObj.labelObj);
+          if (lblIdx !== -1) floatingLabels.splice(lblIdx, 1);
+          delete objectRegistry[podObj.id];
+          if (state.selectedId === podObj.id) selectComponent('service');
+          addEventLog('Warning', `Pod/${podObj.id}`, `容器已終止（${reason}）`);
+        }
+
+        function syncPodsWithClusterState() {
+          if (!state.node1Online) {
+            const stranded = pods.filter(p => p.node === 1);
+            stranded.forEach(p => removePod(p, 'Node 1 節點離線驅逐 (NodeLost)'));
+          }
+          while (pods.length < state.targetReplicas) {
+            const created = spawnPod(state.version);
+            if (!created) break;
+          }
+          while (pods.length > state.targetReplicas) {
+            removePod(pods[pods.length - 1], 'Deployment 期望副本數縮減');
+          }
+        }
+
+        for (let i = 0; i < state.targetReplicas; i++) spawnPod('v1');
+
+        // =========================================================================
+        // 7. 元件選取與詳情檢視器邏輯
+        // =========================================================================
+        function selectComponent(id) {
+          if (!id) return;
+          state.selectedId = id;
+          floatingLabels.forEach(l => {
+            if (l.targetId === id) l.el.classList.add('is-selected');
+            else l.el.classList.remove('is-selected');
+          });
+          const pillName = document.getElementById('selected-pill-name');
+          if (COMPONENT_DOCS[id]) {
+            pillName.textContent = COMPONENT_DOCS[id].title.split(' ')[0];
+          } else if (id.startsWith('pod-')) {
+            const p = pods.find(item => item.id === id);
+            pillName.textContent = p ? `${p.id} (${p.version})` : id;
+          }
+        }
+
+        function openInspector(id = state.selectedId) {
+          selectComponent(id);
+          missionMetrics.inspected.add(id);
+
+          const modal = document.getElementById('modal-inspector');
+          const badgeEl = document.getElementById('inspector-badge');
+          const titleEl = document.getElementById('inspector-title');
+          const descEl = document.getElementById('inspector-desc');
+          const statusEl = document.getElementById('inspector-status');
+          const metricEl = document.getElementById('inspector-metric');
+          const yamlEl = document.getElementById('inspector-yaml');
+
+          if (id.startsWith('pod-')) {
+            const p = pods.find(item => item.id === id) || pods[0];
+            if (p) {
+              if (p.version === 'v2') missionMetrics.inspectedPodV2 = true;
+              badgeEl.textContent = `POD / WORKER-NODE-${p.node}`;
+              titleEl.textContent = `${p.id} (版本 ${p.version})`;
+              descEl.textContent = `運行於 Worker Node ${p.node} 上的最小可部署運算單元，由 Kubelet 管理生命週期並接收來自 Service 的負載均衡流量。`;
+              statusEl.textContent = 'Running (1/1 Ready)';
+              statusEl.className = 'font-mono-code font-bold text-emerald-400 mt-0.5';
+              metricEl.textContent = `Image: web-app:${p.version}`;
+              yamlEl.textContent = `apiVersion: v1\nkind: Pod\nmetadata:\n  name: ${p.id}\n  labels:\n    app: web-app\n    version: ${p.version}\nspec:\n  nodeName: worker-node-${p.node}\n  containers:\n    - name: web-container\n      image: ghcr.io/tw-cloud/web-app:${p.version}\n      ports:\n        - containerPort: 8080`;
+            }
+          } else if (COMPONENT_DOCS[id]) {
+            const doc = COMPONENT_DOCS[id];
+            badgeEl.textContent = doc.badge;
+            titleEl.textContent = doc.title;
+            descEl.textContent = doc.desc;
+            yamlEl.textContent = doc.yaml;
+
+            if (id === 'ingress') {
+              statusEl.textContent = state.ingressEnabled ? 'Active / Routing' : 'Disabled (502)';
+              statusEl.className = `font-mono-code font-bold mt-0.5 ${state.ingressEnabled ? 'text-emerald-400' : 'text-rose-400'}`;
+              metricEl.textContent = `${state.rps} req/s`;
+            } else if (id === 'node1') {
+              statusEl.textContent = state.node1Online ? 'Ready / Schedulable' : 'NotReady (Offline)';
+              statusEl.className = `font-mono-code font-bold mt-0.5 ${state.node1Online ? 'text-emerald-400' : 'text-rose-400'}`;
+              metricEl.textContent = `${pods.filter(p => p.node === 1).length} Pods 運行中`;
+            } else if (id === 'node2') {
+              statusEl.textContent = 'Ready / Schedulable';
+              statusEl.className = 'font-mono-code font-bold text-emerald-400 mt-0.5';
+              metricEl.textContent = `${pods.filter(p => p.node === 2).length} Pods 運行中`;
+            } else if (id === 'kubelet1') {
+              statusEl.textContent = state.node1Online ? 'Active (Port 10250)' : 'Offline / Unreachable';
+              statusEl.className = `font-mono-code font-bold mt-0.5 ${state.node1Online ? 'text-emerald-400' : 'text-rose-400'}`;
+              metricEl.textContent = `管理 ${pods.filter(p => p.node === 1).length} 個容器`;
+            } else if (id === 'kubelet2') {
+              statusEl.textContent = 'Active (Port 10250)';
+              statusEl.className = 'font-mono-code font-bold text-emerald-400 mt-0.5';
+              metricEl.textContent = `管理 ${pods.filter(p => p.node === 2).length} 個容器`;
+            } else {
+              statusEl.textContent = 'Healthy / Active';
+              statusEl.className = 'font-mono-code font-bold text-emerald-400 mt-0.5';
+              metricEl.textContent = `${pods.length}/${state.targetReplicas} Pods 同步`;
+            }
+          }
+
+          modal.classList.remove('panel-hidden');
+        }
+
+        selectComponent('apiserver');
+
+        // =========================================================================
+        // 8. 互動手勢：長按 0.45 秒蓄力圓環 + 雙擊檢視 YAML（防旋轉誤觸）
+        // =========================================================================
+        const raycaster = new THREE.Raycaster();
+        const pointerNDC = new THREE.Vector2();
+        const holdRingEl = document.getElementById('hold-ring-indicator');
+        const holdCircleEl = document.getElementById('hold-ring-progress');
+        const HOLD_DURATION = 450;
+        const RING_CIRCUMFERENCE = 163.36;
+
+        let gesture = {
+          active: false,
+          startX: 0,
+          startY: 0,
+          startTime: 0,
+          targetId: null,
+          triggeredHold: false
+        };
+        let lastTapTime = 0;
+        let lastTapId = null;
+
+        function hitTest3D(clientX, clientY) {
+          const rect = renderer.domElement.getBoundingClientRect();
+          pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+          pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+          camera.updateMatrixWorld();
+          raycaster.setFromCamera(pointerNDC, camera);
+          const hits = raycaster.intersectObjects(clickableMeshes, false);
+          if (hits.length > 0 && hits[0].object.userData.componentId) {
+            return hits[0].object.userData.componentId;
+          }
+          return null;
+        }
+
+        function cancelHoldGesture() {
+          gesture.active = false;
+          holdRingEl.classList.add('hidden');
+          holdCircleEl.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+        }
+
+        function beginComponentPointer(clientX, clientY, targetId) {
+          if (!targetId) return;
+          gesture = {
+            active: true,
+            startX: clientX,
+            startY: clientY,
+            startTime: performance.now(),
+            targetId: targetId,
+            triggeredHold: false
+          };
+          holdRingEl.style.left = `${clientX}px`;
+          holdRingEl.style.top = `${clientY - 36}px`;
+          holdCircleEl.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+          holdRingEl.classList.remove('hidden');
+        }
+
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+          const hitId = hitTest3D(e.clientX, e.clientY);
+          if (hitId) {
+            beginComponentPointer(e.clientX, e.clientY, hitId);
+          }
+        });
+
+        labelsLayer.addEventListener('pointerdown', (e) => {
+          const lbl = e.target.closest('.floating-label');
+          if (lbl && lbl.dataset.targetId) {
+            e.stopPropagation();
+            beginComponentPointer(e.clientX, e.clientY, lbl.dataset.targetId);
+          }
+        });
+
+        window.addEventListener('pointermove', (e) => {
+          if (!gesture.active) return;
+          const dist = Math.hypot(e.clientX - gesture.startX, e.clientY - gesture.startY);
+          if (dist > 10) {
+            cancelHoldGesture();
+          }
+        });
+
+        window.addEventListener('pointerup', (e) => {
+          if (!gesture.active) return;
+          const elapsed = performance.now() - gesture.startTime;
+          const dist = Math.hypot(e.clientX - gesture.startX, e.clientY - gesture.startY);
+          const targetId = gesture.targetId;
+          const wasHoldTriggered = gesture.triggeredHold;
+          cancelHoldGesture();
+
+          if (!wasHoldTriggered && dist <= 12 && elapsed < HOLD_DURATION && targetId) {
+            selectComponent(targetId);
+            const now = performance.now();
+            if (lastTapId === targetId && (now - lastTapTime) < 340) {
+              openInspector(targetId);
+              lastTapId = null;
+              lastTapTime = 0;
+            } else {
+              lastTapId = targetId;
+              lastTapTime = now;
+            }
+          }
+        });
+
+        window.addEventListener('pointercancel', cancelHoldGesture);
+
+        // =========================================================================
+        // 9. 網路封包流動模擬與 SLA 計算
+        // =========================================================================
+        const packets = [];
+        let spawnTimer = 0;
+        let rrIndex = 0;
+
+        function spawnTrafficPacket(isBurst = false) {
+          state.totalRequests++;
+          const mesh = new THREE.Mesh(
+            new THREE.SphereGeometry(isBurst ? 0.34 : 0.25, 12, 12),
+            new THREE.MeshBasicMaterial({ color: isBurst ? 0xfbbf24 : 0x38bdf8 })
+          );
+          mesh.position.copy(usersMesh.position);
+          mesh.position.y = 0.7;
+          scene.add(mesh);
+
+          packets.push({
+            mesh,
+            stage: 0,
+            progress: 0,
+            speed: isBurst ? 2.4 : 1.85,
+            targetPod: null,
+            failed: false
+          });
+        }
+
+        // =========================================================================
+        // 10. 30 關任務系統與 UI 同步
+        // =========================================================================
+        function loadLevel(levelNum) {
+          const lvl = LEVELS.find(l => l.id === levelNum) || LEVELS[0];
+          state.currentLevel = lvl.id;
+          state.levelJustCleared = false;
+          persistProgress();
+
+          state.ingressEnabled = lvl.setup.ingress;
+          state.rps = lvl.setup.rps;
+          state.targetReplicas = lvl.setup.replicas;
+          state.version = lvl.setup.version;
+          state.node1Online = lvl.setup.node1;
+          state.totalRequests = 0;
+          state.successRequests = 0;
+          state.sla = 100.0;
+
+          while (pods.length > 0) {
+            const p = pods.pop();
+            scene.remove(p.mesh);
+            scene.remove(p.hitbox);
+            const hIdx = clickableMeshes.indexOf(p.hitbox);
+            if (hIdx !== -1) clickableMeshes.splice(hIdx, 1);
+            if (p.labelObj && p.labelObj.el) p.labelObj.el.remove();
+            const lIdx = floatingLabels.indexOf(p.labelObj);
+            if (lIdx !== -1) floatingLabels.splice(lIdx, 1);
+            delete objectRegistry[p.id];
+          }
+          for (let i = 0; i < state.targetReplicas; i++) spawnPod(state.version);
+
+          resetMissionMetrics();
+          updateConsoleControlsUI();
+          updateMissionBannerUI();
+          addEventLog('Normal', `Mission/Lv-${lvl.id}`, `載入第 ${lvl.id} 題：${lvl.title}`);
+        }
+
+        function updateMissionBannerUI() {
+          const lvl = LEVELS.find(l => l.id === state.currentLevel) || LEVELS[0];
+          document.getElementById('mission-tier-badge').textContent = lvl.tier;
+          document.getElementById('mission-num-badge').textContent = `第 ${lvl.id} / 30 題`;
+          document.getElementById('mission-title').textContent = `第 ${lvl.id} 題：${lvl.title}`;
+          document.getElementById('mission-desc').textContent = lvl.desc;
+          document.getElementById('mission-goal-label').textContent = lvl.goalLabel;
+
+          const currentVal = lvl.check(state, missionMetrics, pods);
+          const pct = Math.min(100, Math.round((currentVal / lvl.target) * 100));
+          document.getElementById('mission-progress-text').textContent = `${currentVal} / ${lvl.target}`;
+          document.getElementById('mission-progress-bar').style.width = `${pct}%`;
+
+          const clearedBar = document.getElementById('mission-cleared-bar');
+          const nextBtn = document.getElementById('btn-next-mission');
+          if (state.levelJustCleared) {
+            clearedBar.classList.remove('panel-hidden');
+            if (lvl.id < 30) {
+              document.getElementById('mission-cleared-msg').textContent = `關卡達成！目前建置已保留 (+${lvl.points}分)`;
+              nextBtn.textContent = `前往第 ${lvl.id + 1} 題 ➔`;
+            } else {
+              document.getElementById('mission-cleared-msg').textContent = '🏆 恭喜完成全部 30 道架構師實戰認證！';
+              nextBtn.textContent = '重新回顧第 1 題 ↺';
+            }
+          } else {
+            clearedBar.classList.add('panel-hidden');
+          }
+
+          const countStr = `${state.completedLevels.length}/30`;
+          document.getElementById('hud-mission-count').textContent = countStr;
+          document.getElementById('catalog-btn-count').textContent = countStr;
+          document.getElementById('stat-score').textContent = String(state.score);
+        }
+
+        function evaluateCurrentMission() {
+          if (state.mode !== 'mission' || state.levelJustCleared) return;
+          const lvl = LEVELS.find(l => l.id === state.currentLevel);
+          if (!lvl) return;
+
+          const currentVal = lvl.check(state, missionMetrics, pods);
+          document.getElementById('mission-progress-text').textContent = `${currentVal} / ${lvl.target}`;
+          document.getElementById('mission-progress-bar').style.width = `${Math.min(100, Math.round((currentVal / lvl.target) * 100))}%`;
+
+          if (currentVal >= lvl.target) {
+            state.levelJustCleared = true;
+            if (!state.completedLevels.includes(lvl.id)) {
+              state.completedLevels.push(lvl.id);
+              state.completedLevels.sort((a, b) => a - b);
+              state.score = calcScoreFromCompleted(state.completedLevels);
+              persistProgress();
+              addEventLog('Normal', `Achievement/Lv-${lvl.id}`, `恭喜完成第 ${lvl.id} 題，獲得 ${lvl.points} 積分！`);
+            } else {
+              addEventLog('Normal', `Mission/Lv-${lvl.id}`, `第 ${lvl.id} 題複習達成（已保留目前叢集環境）`);
+            }
+            updateMissionBannerUI();
+          }
+        }
+
+        function renderMissionCatalog() {
+          const grid = document.getElementById('catalog-grid');
+          document.getElementById('catalog-summary-count').textContent = String(state.completedLevels.length);
+          document.getElementById('catalog-summary-score').textContent = String(state.score);
+          const maxUnlocked = Math.min(30, (state.completedLevels.length > 0 ? Math.max(...state.completedLevels) + 1 : 1));
+
+          grid.innerHTML = LEVELS.map(lvl => {
+            const done = state.completedLevels.includes(lvl.id);
+            const isCurrent = state.currentLevel === lvl.id;
+            const unlocked = lvl.id <= maxUnlocked || done;
+            return `
+              <button type="button" data-action="select-level" data-level="${lvl.id}" ${unlocked ? '' : 'disabled'}
+                      class="touch-btn text-left p-2 rounded-xl border transition-all ${
+                        isCurrent ? 'bg-amber-500/20 border-amber-400 text-white' :
+                        done ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200' :
+                        unlocked ? 'bg-slate-900/90 border-slate-700 text-slate-200 hover:border-sky-400' :
+                        'bg-slate-950/60 border-slate-800/70 text-slate-500 opacity-55 cursor-not-allowed'
+                      }">
+                <div class="flex items-center justify-between text-[10px] font-mono-code mb-0.5">
+                  <span class="font-bold">#${lvl.id}</span>
+                  <span>${done ? '✅ 已通關' : unlocked ? `+${lvl.points}分` : '🔒 未解鎖'}</span>
+                </div>
+                <div class="text-[11px] font-bold truncate">${lvl.title}</div>
+              </button>
+            `;
+          }).join('');
+        }
+
+        // =========================================================================
+        // 11. 控制台按鈕與抽屜高度／位置管理
+        // =========================================================================
+        const drawerConsole = document.getElementById('drawer-console');
+        const drawerLogs = document.getElementById('drawer-logs');
+        const modalInspector = document.getElementById('modal-inspector');
+        const modalCatalog = document.getElementById('modal-catalog');
+        const pillWrapper = document.getElementById('selected-pill-wrapper');
+
+        function updateSelectedPillPosition() {
+          const consoleOpen = !drawerConsole.classList.contains('panel-hidden');
+          const logsOpen = !drawerLogs.classList.contains('panel-hidden');
+          if (logsOpen) {
+            pillWrapper.style.bottom = `calc(${state.logsDrawerHeight + 78}px + env(safe-area-inset-bottom))`;
+          } else if (consoleOpen) {
+            const h = drawerConsole.offsetHeight || 280;
+            pillWrapper.style.bottom = `calc(${h + 78}px + env(safe-area-inset-bottom))`;
+          } else {
+            pillWrapper.style.bottom = `calc(4.35rem + env(safe-area-inset-bottom))`;
+          }
+        }
+
+        function setLogsDrawerHeight(px) {
+          const minH = 150;
+          const maxH = Math.round(window.innerHeight * 0.72);
+          state.logsDrawerHeight = Math.max(minH, Math.min(maxH, px));
+          drawerLogs.style.height = `${state.logsDrawerHeight}px`;
+          const expandBtn = document.getElementById('btn-expand-logs');
+          state.logsExpanded = state.logsDrawerHeight > window.innerHeight * 0.45;
+          expandBtn.textContent = state.logsExpanded ? '⤡ 收合' : '⤢ 拉高';
+          updateSelectedPillPosition();
+        }
+
+        const dragHandle = document.getElementById('logs-drag-handle');
+        let draggingLogs = false;
+        let dragStartY = 0;
+        let dragStartH = 250;
+
+        dragHandle.addEventListener('pointerdown', (e) => {
+          draggingLogs = true;
+          dragStartY = e.clientY;
+          dragStartH = state.logsDrawerHeight;
+          dragHandle.setPointerCapture(e.pointerId);
+        });
+        dragHandle.addEventListener('pointermove', (e) => {
+          if (!draggingLogs) return;
+          const deltaY = dragStartY - e.clientY;
+          setLogsDrawerHeight(dragStartH + deltaY);
+        });
+        dragHandle.addEventListener('pointerup', () => { draggingLogs = false; });
+        dragHandle.addEventListener('pointercancel', () => { draggingLogs = false; });
+
+        function updateConsoleControlsUI() {
+          document.getElementById('slider-rps').value = String(state.rps);
+          document.getElementById('console-rps-val').textContent = `${state.rps} req/s`;
+          document.getElementById('console-replicas-val').textContent = String(state.targetReplicas);
+          document.getElementById('console-version-val').textContent = state.version;
+
+          const ingBtn = document.getElementById('btn-toggle-ingress');
+          if (state.ingressEnabled) {
+            ingBtn.textContent = '🔀 Ingress：開啟中';
+            ingBtn.className = 'touch-btn py-1.5 px-2 rounded-lg bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 text-xs font-bold';
+            ingressMesh.material.color.setHex(0x10b981);
+            ingressMesh.material.emissive.setHex(0x065f46);
+          } else {
+            ingBtn.textContent = '🚫 Ingress：已關閉';
+            ingBtn.className = 'touch-btn py-1.5 px-2 rounded-lg bg-rose-500/20 border border-rose-500/50 text-rose-300 text-xs font-bold';
+            ingressMesh.material.color.setHex(0xf43f5e);
+            ingressMesh.material.emissive.setHex(0x881337);
+          }
+
+          const n1Btn = document.getElementById('btn-toggle-node1');
+          if (state.node1Online) {
+            n1Btn.textContent = '🔌 模擬 Node 1 斷線';
+            n1Btn.className = 'touch-btn py-1.5 px-2 rounded-lg bg-orange-500/20 hover:bg-orange-500/35 border border-orange-500/50 text-orange-200 text-xs font-bold';
+            node1Base.children[0].material.color.setHex(0x0b162c);
+            kubelet1Mesh.material.color.setHex(0x38bdf8);
+            kubelet1Mesh.material.emissive.setHex(0x0369a1);
+          } else {
+            n1Btn.textContent = '✅ 恢復 Node 1 上線';
+            n1Btn.className = 'touch-btn py-1.5 px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/50 text-emerald-200 text-xs font-bold';
+            node1Base.children[0].material.color.setHex(0x3f121d);
+            kubelet1Mesh.material.color.setHex(0xf43f5e);
+            kubelet1Mesh.material.emissive.setHex(0x881337);
+          }
+        }
+
+        document.getElementById('slider-rps').addEventListener('input', (e) => {
+          state.rps = parseInt(e.target.value, 10) || 0;
+          document.getElementById('console-rps-val').textContent = `${state.rps} req/s`;
+        });
+
+        let lastActionTime = 0;
+        document.addEventListener('click', (e) => {
+          if (e.target === modalInspector) {
+            modalInspector.classList.add('panel-hidden');
+            return;
+          }
+          if (e.target === modalCatalog) {
+            modalCatalog.classList.add('panel-hidden');
+            return;
+          }
+
+          const btn = e.target.closest('[data-action]');
+          if (!btn) return;
+          const now = performance.now();
+          if (now - lastActionTime < 140) return;
+          lastActionTime = now;
+
+          const action = btn.dataset.action;
+          if (action === 'mode-sandbox') {
+            state.mode = 'sandbox';
+            document.getElementById('btn-mode-sandbox').className = 'touch-btn px-2 py-1 rounded-lg text-xs font-bold transition-all bg-sky-500 text-slate-950 shadow whitespace-nowrap shrink-0';
+            document.getElementById('btn-mode-mission').className = 'touch-btn px-2 py-1 rounded-lg text-xs font-bold transition-all text-slate-300 hover:text-white flex items-center gap-1 whitespace-nowrap shrink-0';
+            document.getElementById('mission-banner').classList.add('panel-hidden');
+          } else if (action === 'mode-mission') {
+            state.mode = 'mission';
+            document.getElementById('btn-mode-mission').className = 'touch-btn px-2 py-1 rounded-lg text-xs font-bold transition-all bg-amber-400 text-slate-950 shadow flex items-center gap-1 whitespace-nowrap shrink-0';
+            document.getElementById('btn-mode-sandbox').className = 'touch-btn px-2 py-1 rounded-lg text-xs font-bold transition-all text-slate-300 hover:text-white whitespace-nowrap shrink-0';
+            document.getElementById('mission-banner').classList.remove('panel-hidden');
+            loadLevel(state.currentLevel);
+          } else if (action === 'reset-camera') {
+            fitCameraToViewport(true);
+          } else if (action === 'toggle-console') {
+            const wasHidden = drawerConsole.classList.contains('panel-hidden');
+            drawerLogs.classList.add('panel-hidden');
+            if (wasHidden) drawerConsole.classList.remove('panel-hidden');
+            else drawerConsole.classList.add('panel-hidden');
+            updateSelectedPillPosition();
+          } else if (action === 'toggle-logs') {
+            const wasHidden = drawerLogs.classList.contains('panel-hidden');
+            drawerConsole.classList.add('panel-hidden');
+            if (wasHidden) drawerLogs.classList.remove('panel-hidden');
+            else drawerLogs.classList.add('panel-hidden');
+            updateSelectedPillPosition();
+          } else if (action === 'toggle-logs-height') {
+            if (state.logsExpanded) setLogsDrawerHeight(230);
+            else setLogsDrawerHeight(Math.round(window.innerHeight * 0.60));
+          } else if (action === 'clear-logs') {
+            logsListEl.innerHTML = '';
+          } else if (action === 'close-drawers') {
+            drawerConsole.classList.add('panel-hidden');
+            drawerLogs.classList.add('panel-hidden');
+            updateSelectedPillPosition();
+          } else if (action === 'open-inspector') {
+            openInspector(state.selectedId);
+          } else if (action === 'close-inspector') {
+            modalInspector.classList.add('panel-hidden');
+          } else if (action === 'open-mission-catalog') {
+            renderMissionCatalog();
+            modalCatalog.classList.remove('panel-hidden');
+          } else if (action === 'close-catalog') {
+            modalCatalog.classList.add('panel-hidden');
+          } else if (action === 'select-level') {
+            const lvlId = parseInt(btn.dataset.level, 10);
+            if (lvlId) {
+              modalCatalog.classList.add('panel-hidden');
+              loadLevel(lvlId);
+            }
+          } else if (action === 'next-mission') {
+            const nextId = state.currentLevel < 30 ? state.currentLevel + 1 : 1;
+            loadLevel(nextId);
+          } else if (action === 'reset-progress') {
+            state.completedLevels = [];
+            state.currentLevel = 1;
+            state.score = 0;
+            persistProgress();
+            renderMissionCatalog();
+            loadLevel(1);
+          } else if (action === 'toggle-ingress') {
+            state.ingressEnabled = !state.ingressEnabled;
+            updateConsoleControlsUI();
+            addEventLog(state.ingressEnabled ? 'Normal' : 'Warning', 'Ingress/web-ingress', state.ingressEnabled ? '外部路由規則已啟用' : '外部路由規則已停用 (502 Bad Gateway)');
+          } else if (action === 'burst-traffic') {
+            missionMetrics.burstCount++;
+            for (let i = 0; i < 12; i++) {
+              setTimeout(() => spawnTrafficPacket(true), i * 65);
+            }
+            addEventLog('Warning', 'Traffic/Burst', '偵測到 12 筆突發高併發請求湧入 Ingress！');
+          } else if (action === 'scale-up') {
+            const maxCap = state.node1Online ? 6 : 4;
+            if (state.targetReplicas < maxCap) {
+              state.targetReplicas++;
+              syncPodsWithClusterState();
+              updateConsoleControlsUI();
+            } else {
+              addEventLog('Warning', 'Scheduler', `目前可用節點資源已達上限 (${maxCap} Pods)`);
+            }
+          } else if (action === 'scale-down') {
+            if (state.targetReplicas > 1) {
+              state.targetReplicas--;
+              syncPodsWithClusterState();
+              updateConsoleControlsUI();
+            }
+          } else if (action === 'rolling-update') {
+            state.version = state.version === 'v1' ? 'v2' : 'v1';
+            updateConsoleControlsUI();
+            addEventLog('Normal', 'Deployment/web-app', `啟動零停機滾動更新 (RollingUpdate) ➔ ${state.version}`);
+            const snapshot = [...pods];
+            snapshot.forEach((oldPod, idx) => {
+              setTimeout(() => {
+                if (pods.includes(oldPod)) {
+                  removePod(oldPod, `滾動替換舊版容器 -> ${state.version}`);
+                  spawnPod(state.version);
+                }
+              }, idx * 450);
+            });
+          } else if (action === 'kill-pod') {
+            if (pods.length > 0) {
+              const victim = pods[Math.floor(Math.random() * pods.length)];
+              missionMetrics.killedPods++;
+              removePod(victim, '模擬容器異常崩潰 (CrashLoopBackOff)');
+              setTimeout(() => syncPodsWithClusterState(), 650);
+            }
+          } else if (action === 'toggle-node1') {
+            state.node1Online = !state.node1Online;
+            if (!state.node1Online && state.targetReplicas > 4) {
+              state.targetReplicas = 4;
+            }
+            updateConsoleControlsUI();
+            addEventLog(state.node1Online ? 'Normal' : 'Warning', 'Node/worker-node-1', state.node1Online ? '工作節點已恢復連線 (Ready)' : '節點心跳逾時失聯 (NotReady)，啟動 Pod 重新調度');
+            syncPodsWithClusterState();
+          }
+        });
+
+        // =========================================================================
+        // 12. 3D 標籤投影與防重疊避讓排版
+        // =========================================================================
+        const tempProjVec = new THREE.Vector3();
+        function updateFloatingLabels() {
+          const w = window.innerWidth;
+          const h = window.innerHeight;
+          const topSafeY = document.getElementById('top-hud').getBoundingClientRect().bottom + 8;
+          const bottomSafeY = pillWrapper.getBoundingClientRect().top - 8;
+
+          const projected = [];
+          floatingLabels.forEach(item => {
+            tempProjVec.copy(item.anchorPos).project(camera);
+            if (tempProjVec.z > 1) {
+              item.el.style.display = 'none';
+              return;
+            }
+            item.el.style.display = 'block';
+            const sx = (tempProjVec.x * 0.5 + 0.5) * w;
+            const sy = (-tempProjVec.y * 0.5 + 0.5) * h;
+            const rect = item.el.getBoundingClientRect();
+            const bw = rect.width || 72;
+            const bh = rect.height || 22;
+            projected.push({
+              item,
+              sx,
+              sy,
+              bw,
+              bh,
+              isPod: item.id.startsWith('pod-')
+            });
+          });
+
+          projected.sort((a, b) => b.item.priority - a.item.priority);
+
+          const placed = [];
+          projected.forEach(curr => {
+            const halfW = curr.bw * 0.5;
+            const halfH = curr.bh * 0.5;
+
+            curr.sx = Math.max(halfW + 8, Math.min(w - halfW - 8, curr.sx));
+            curr.sy = Math.max(topSafeY + halfH, Math.min(bottomSafeY - halfH, curr.sy));
+
+            for (let iter = 0; iter < 6; iter++) {
+              let overlapped = false;
+              for (const prev of placed) {
+                const dx = Math.abs(curr.sx - prev.sx);
+                const dy = Math.abs(curr.sy - prev.sy);
+                const minDistX = (curr.bw + prev.bw) * 0.5 + 4;
+                const minDistY = (curr.bh + prev.bh) * 0.5 + 3;
+                if (dx < minDistX && dy < minDistY) {
+                  overlapped = true;
+                  if (curr.isPod) {
+                    curr.sy = Math.min(bottomSafeY - halfH, prev.sy + minDistY);
+                  } else {
+                    const pushDir = curr.sy >= prev.sy ? 1 : -1;
+                    curr.sy = Math.max(topSafeY + halfH, Math.min(bottomSafeY - halfH, curr.sy + pushDir * (minDistY - dy + 2)));
+                  }
+                }
+              }
+              if (!overlapped) break;
+            }
+
+            placed.push(curr);
+            const leftPx = Math.round(curr.sx - halfW);
+            const topPx = Math.round(curr.sy - halfH);
+            curr.item.el.style.transform = `translate3d(${leftPx}px, ${topPx}px, 0)`;
+          });
+        }
+
+        // =========================================================================
+        // 13. 主動畫迴圈與視窗自適應
+        // =========================================================================
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+          updateSelectedPillPosition();
+        });
+
+        let lastFrameTime = performance.now();
+        function animate(now) {
+          requestAnimationFrame(animate);
+          const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+          lastFrameTime = now;
+
+          // 長按進度圓環更新
+          if (gesture.active && !gesture.triggeredHold) {
+            const elapsed = now - gesture.startTime;
+            const ratio = Math.min(1, elapsed / HOLD_DURATION);
+            holdCircleEl.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - ratio));
+            if (ratio >= 1) {
+              gesture.triggeredHold = true;
+              const targetId = gesture.targetId;
+              cancelHoldGesture();
+              openInspector(targetId);
+            }
+          }
+
+          // 3D 網格微動畫
+          apiMesh.rotation.y += dt * 0.7;
+          schedMesh.rotation.y -= dt * 0.8;
+          kubelet1Mesh.rotation.y += dt * 0.5;
+          kubelet2Mesh.rotation.y += dt * 0.5;
+          serviceMesh.rotation.z += dt * 1.1;
+          ringMesh.rotation.z -= dt * 1.4;
+
+          pods.forEach(p => {
+            if (p.mesh.scale.x < p.targetScale) {
+              const nextS = Math.min(p.targetScale, p.mesh.scale.x + dt * 3.5);
+              p.mesh.scale.set(nextS, nextS, nextS);
+            }
+            p.mesh.rotation.y += dt * 0.45;
+          });
+
+          // 選取光環跟隨目標
+          const selEntry = objectRegistry[state.selectedId];
+          if (selEntry) {
+            const targetPos = selEntry.mesh.position;
+            selectionRingGroup.position.set(targetPos.x, 0, targetPos.z);
+          }
+
+          // 關聯管線流動光點更新
+          flowPulses.forEach(fp => {
+            fp.progress = (fp.progress + dt * fp.speed) % 1;
+            fp.mesh.position.lerpVectors(fp.start, fp.end, fp.progress);
+          });
+
+          // 產生背景流量封包
+          if (state.rps > 0) {
+            spawnTimer += dt;
+            const interval = 1 / state.rps;
+            if (spawnTimer >= interval) {
+              spawnTimer = 0;
+              spawnTrafficPacket(false);
+            }
+          }
+
+          // 更新網路封包飛行路徑
+          for (let i = packets.length - 1; i >= 0; i--) {
+            const pkt = packets[i];
+            pkt.progress += dt * pkt.speed;
+
+            if (pkt.stage === 0) {
+              pkt.mesh.position.lerpVectors(usersMesh.position, ingressMesh.position, Math.min(1, pkt.progress));
+              pkt.mesh.position.y = 0.75 + Math.sin(pkt.progress * Math.PI) * 0.35;
+              if (pkt.progress >= 1) {
+                pkt.progress = 0;
+                if (!state.ingressEnabled) {
+                  pkt.failed = true;
+                  pkt.mesh.material.color.setHex(0xf43f5e);
+                  pkt.stage = 99;
+                } else {
+                  pkt.stage = 1;
+                }
+              }
+            } else if (pkt.stage === 1) {
+              pkt.mesh.position.lerpVectors(ingressMesh.position, serviceMesh.position, Math.min(1, pkt.progress));
+              pkt.mesh.position.y = 0.75 + Math.sin(pkt.progress * Math.PI) * 0.35;
+              if (pkt.progress >= 1) {
+                pkt.progress = 0;
+                if (pods.length === 0) {
+                  pkt.failed = true;
+                  pkt.mesh.material.color.setHex(0xf43f5e);
+                  pkt.stage = 99;
+                } else {
+                  pkt.targetPod = pods[rrIndex % pods.length];
+                  rrIndex++;
+                  pkt.stage = 2;
+                }
+              }
+            } else if (pkt.stage === 2) {
+              if (!pkt.targetPod || !pods.includes(pkt.targetPod)) {
+                pkt.failed = true;
+                pkt.mesh.material.color.setHex(0xf43f5e);
+                pkt.stage = 99;
+              } else {
+                pkt.mesh.position.lerpVectors(serviceMesh.position, pkt.targetPod.mesh.position, Math.min(1, pkt.progress));
+                pkt.mesh.position.y = 0.8 + Math.sin(pkt.progress * Math.PI) * 0.75;
+                if (pkt.progress >= 1) {
+                  const capacityPerSec = pods.length * 2.1;
+                  const overloadChance = state.rps > capacityPerSec ? Math.min(0.45, (state.rps - capacityPerSec) * 0.08) : 0;
+                  if (Math.random() < overloadChance) {
+                    pkt.failed = true;
+                    pkt.mesh.material.color.setHex(0xf43f5e);
+                    pkt.stage = 99;
+                  } else {
+                    state.successRequests++;
+                    missionMetrics.delivered++;
+                    scene.remove(pkt.mesh);
+                    packets.splice(i, 1);
+                  }
+                }
+              }
+            } else if (pkt.stage === 99) {
+              pkt.mesh.position.y += dt * 2.2;
+              pkt.mesh.scale.multiplyScalar(0.92);
+              if (pkt.progress >= 0.45) {
+                scene.remove(pkt.mesh);
+                packets.splice(i, 1);
+              }
+            }
+          }
+
+          // 更新頂部 SLA 與指標顯示
+          if (state.totalRequests > 0) {
+            state.sla = Math.max(0, Math.min(100, (state.successRequests / state.totalRequests) * 100));
+          }
+          const slaEl = document.getElementById('stat-sla');
+          slaEl.textContent = `${state.sla.toFixed(1)}%`;
+          slaEl.className = `text-xs sm:text-sm font-extrabold font-mono-code ${state.sla >= 95 ? 'text-emerald-400' : state.sla >= 80 ? 'text-amber-400' : 'text-rose-400'}`;
+          document.getElementById('stat-rps').textContent = `${state.rps}/s`;
+          document.getElementById('stat-pods').textContent = `${pods.length}/${state.targetReplicas}`;
+
+          evaluateCurrentMission();
+
+          controls.update();
+          renderer.render(scene, camera);
+          updateFloatingLabels();
+        }
+
+        // 初始化完成：記錄事件並同步繪製第一幀
+        updateConsoleControlsUI();
+        updateMissionBannerUI();
+        addEventLog('Normal', 'Cluster/tw-cloud-prod', 'Kubernetes 3D 叢集初始化完成（拖曳旋轉｜長按0.45s或雙擊檢視YAML）');
+        renderer.render(scene, camera);
+        updateFloatingLabels();
+        requestAnimationFrame(animate);
+
+      } catch (err) {
+        const banner = document.getElementById('error-banner');
+        banner.textContent = `初始化發生異常：${err.message}`;
+        banner.classList.remove('hidden');
+      }
+    });
+  </script>
+</body>
+</html>
