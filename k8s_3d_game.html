@@ -1,0 +1,375 @@
+```html
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Kubernetes 3D 架構與流量實戰模擬器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #050a14;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f8fafc;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+    .glass-panel {
+      background: rgba(11, 18, 32, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    }
+    .panel-hidden {
+      display: none !important;
+      pointer-events: none !important;
+    }
+    .touch-btn {
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+    .floating-label {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 10;
+      padding: 3px 8px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.25;
+      white-space: nowrap;
+      pointer-events: auto;
+      touch-action: manipulation;
+      cursor: pointer;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+      will-change: transform;
+    }
+    .floating-label.zone-banner {
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .floating-label.is-selected {
+      border-color: #fbbf24 !important;
+      background: rgba(30, 27, 16, 0.96) !important;
+      color: #fde68a !important;
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.55);
+      z-index: 15 !important;
+    }
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.35);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D 渲染畫布 -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D 浮動標籤圖層 -->
+  <div id="labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- 長按蓄力進度圓環指示器 -->
+  <div id="hold-ring-indicator" class="fixed pointer-events-none z-50 hidden -translate-x-1/2 -translate-y-1/2">
+    <div class="relative w-16 h-16 flex items-center justify-center">
+      <svg class="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+        <circle cx="32" cy="32" r="26" fill="rgba(15,23,42,0.75)" stroke="rgba(148,163,184,0.3)" stroke-width="4" />
+        <circle id="hold-ring-progress" cx="32" cy="32" r="26" fill="none" stroke="#fbbf24" stroke-width="4"
+                stroke-dasharray="163.36" stroke-dashoffset="163.36" stroke-linecap="round" />
+      </svg>
+      <span class="absolute text-[9px] font-bold text-amber-300 tracking-tighter">YAML</span>
+    </div>
+    <div class="mt-1 px-2 py-0.5 rounded bg-slate-950/90 border border-amber-400/50 text-[10px] font-bold text-amber-200 whitespace-nowrap text-center">
+      按住檢視詳情...
+    </div>
+  </div>
+
+  <!-- 錯誤診斷橫幅 -->
+  <div id="error-banner" class="fixed top-20 left-3 right-3 z-50 hidden bg-rose-950/95 border border-rose-500 text-rose-100 p-3 rounded-xl text-xs font-mono-code shadow-xl"></div>
+
+  <!-- 頂部 HUD 導覽列 -->
+  <header id="top-hud" class="fixed top-0 left-0 right-0 z-20 pt-2.5 pl-12 pr-2 sm:px-4 max-w-full flex flex-col gap-1.5 pointer-events-none">
+    <div class="flex items-center justify-between gap-1.5 w-full max-w-full">
+      <div class="glass-panel rounded-xl px-2 sm:px-3 py-1.5 flex items-center gap-1.5 pointer-events-auto shrink-0">
+        <div class="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-sky-500/20 border border-sky-400 flex items-center justify-center text-sky-400 shrink-0">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"></polygon>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </div>
+        <span class="sm:hidden text-xs font-extrabold text-sky-200 tracking-tight whitespace-nowrap">K8s 3D</span>
+        <div class="hidden sm:block min-w-0">
+          <h1 class="text-sm font-bold text-white truncate">K8s 3D 架構與流量實戰</h1>
+          <p class="text-[10px] text-sky-300/90 truncate">拖曳旋轉｜長按0.45s或雙擊看YAML</p>
+        </div>
+      </div>
+
+      <!-- 右上角分段控制鈕與重置視角鈕 -->
+      <div class="glass-panel rounded-xl p-1 flex items-center gap-1 pointer-events-auto shrink-0 ml-auto">
+        <button id="btn-mode-sandbox" type="button" data-action="mode-sandbox"
+                class="touch-btn px-2 py-1 rounded-lg text-xs font-bold transition-all bg-sky-500 text-slate-950 shadow whitespace-nowrap shrink-0">
+          自由探索
+        </button>
+        <button id="btn-mode-mission" type="button" data-action="mode-mission"
+                class="touch-btn px-2 py-1 rounded-lg text-xs font-bold transition-all text-slate-300 hover:text-white flex items-center gap-1 whitespace-nowrap shrink-0">
+          <span>挑戰</span>
+          <span id="hud-mission-count" class="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 font-mono-code text-[10px] leading-none">0/30</span>
+        </button>
+        <button type="button" data-action="reset-camera" title="重置最佳視角"
+                class="touch-btn px-2 py-1 rounded-lg text-xs font-bold bg-slate-800/90 hover:bg-slate-700 text-sky-300 border border-sky-500/30 whitespace-nowrap shrink-0">
+          🎯
+        </button>
+      </div>
+    </div>
+
+    <!-- 第二列：即時叢集核心指標列 -->
+    <div class="glass-panel rounded-xl px-2.5 py-1.5 grid grid-cols-4 gap-1 text-center pointer-events-auto max-w-2xl sm:mx-auto w-full">
+      <div class="border-r border-slate-700/60 pr-1">
+        <div class="text-[9px] sm:text-[10px] text-slate-400">可用性 SLA</div>
+        <div id="stat-sla" class="text-xs sm:text-sm font-extrabold font-mono-code text-emerald-400">100.0%</div>
+      </div>
+      <div class="border-r border-slate-700/60 pr-1">
+        <div class="text-[9px] sm:text-[10px] text-slate-400">即時流量</div>
+        <div id="stat-rps" class="text-xs sm:text-sm font-extrabold font-mono-code text-sky-400">3/s</div>
+      </div>
+      <div class="border-r border-slate-700/60 pr-1">
+        <div class="text-[9px] sm:text-[10px] text-slate-400">健康 Pods</div>
+        <div id="stat-pods" class="text-xs sm:text-sm font-extrabold font-mono-code text-indigo-300">2/2</div>
+      </div>
+      <div>
+        <div class="text-[9px] sm:text-[10px] text-slate-400">通關積分</div>
+        <div id="stat-score" class="text-xs sm:text-sm font-extrabold font-mono-code text-amber-400">0</div>
+      </div>
+    </div>
+
+    <!-- 30 關挑戰模式任務橫幅 -->
+    <div id="mission-banner" class="panel-hidden glass-panel rounded-xl p-2.5 sm:p-3 border-amber-400/40 pointer-events-auto max-w-2xl sm:mx-auto w-full">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span id="mission-tier-badge" class="px-2 py-0.5 rounded bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 text-[10px] font-bold">階段 1：基礎架構</span>
+          <span id="mission-num-badge" class="px-2 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[10px] font-bold font-mono-code">第 1 / 30 題</span>
+        </div>
+        <button type="button" data-action="open-mission-catalog" class="touch-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-sky-300 whitespace-nowrap shrink-0">
+          題庫目錄 (<span id="catalog-btn-count">0/30</span>)
+        </button>
+      </div>
+
+      <h2 id="mission-title" class="text-xs sm:text-sm font-extrabold text-white mb-0.5">第 1 題：認識叢集中樞 kube-apiserver</h2>
+      <p id="mission-desc" class="text-[11px] text-slate-300 leading-snug mb-2">長按（0.45秒）或雙擊後方紫色多面體「API Server」檢視其架構職責與 YAML 設定！</p>
+
+      <div class="bg-slate-950/80 rounded-lg p-1.5 border border-slate-800">
+        <div class="flex items-center justify-between text-[10px] mb-1">
+          <span id="mission-goal-label" class="text-sky-300 font-semibold">目標：檢視 kube-apiserver 詳情</span>
+          <span id="mission-progress-text" class="font-mono-code font-bold text-amber-300">0 / 1</span>
+        </div>
+        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+          <div id="mission-progress-bar" class="h-full bg-gradient-to-r from-sky-400 to-amber-400 transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div id="mission-cleared-bar" class="panel-hidden mt-2 pt-2 border-t border-emerald-500/30 flex items-center justify-between gap-2">
+        <div class="text-[11px] font-bold text-emerald-300 flex items-center gap-1">
+          <span>🎉</span>
+          <span id="mission-cleared-msg">關卡達成！目前叢集建置已保留</span>
+        </div>
+        <button id="btn-next-mission" type="button" data-action="next-mission" class="touch-btn px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold shadow-lg whitespace-nowrap shrink-0">
+          前往第 2 題 ➔
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 底部選取元件快捷膠囊 -->
+  <div id="selected-pill-wrapper" class="fixed left-1/2 -translate-x-1/2 z-20 pointer-events-none transition-all duration-200" style="bottom: calc(4.35rem + env(safe-area-inset-bottom));">
+    <button id="selected-pill-btn" type="button" data-action="open-inspector"
+            class="touch-btn pointer-events-auto px-3 py-1 rounded-full bg-slate-900/95 border border-amber-400/60 shadow-lg flex items-center gap-1.5 text-[11px] font-bold text-amber-200 whitespace-nowrap">
+      <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+      <span>已選取：<span id="selected-pill-name" class="text-white">API Server</span></span>
+      <span class="text-sky-300 underline ml-0.5">點此看 YAML ↗</span>
+    </button>
+  </div>
+
+  <!-- 底部固定操作塢 -->
+  <nav id="bottom-dock" class="fixed bottom-0 left-0 right-0 z-20 px-2.5 pt-1.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))] bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent pointer-events-none">
+    <div class="max-w-xl mx-auto grid grid-cols-3 gap-2 pointer-events-auto">
+      <button id="dock-btn-console" type="button" data-action="toggle-console"
+              class="touch-btn glass-panel rounded-xl py-2 px-2 flex items-center justify-center gap-1.5 text-xs font-bold text-sky-200 hover:border-sky-400 active:scale-95 transition-transform">
+        <span>⚡</span>
+        <span>維運控制台</span>
+      </button>
+      <button id="dock-btn-inspector" type="button" data-action="open-inspector"
+              class="touch-btn glass-panel rounded-xl py-2 px-2 flex items-center justify-center gap-1.5 text-xs font-bold text-amber-200 hover:border-amber-400 active:scale-95 transition-transform">
+        <span>📋</span>
+        <span>架構 / YAML</span>
+      </button>
+      <button id="dock-btn-logs" type="button" data-action="toggle-logs"
+              class="touch-btn glass-panel rounded-xl py-2 px-2 flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-200 hover:border-emerald-400 active:scale-95 transition-transform">
+        <span>📜</span>
+        <span>即時日誌</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- 抽屜 1：維運控制台 -->
+  <section id="drawer-console" class="panel-hidden fixed left-2 right-2 sm:left-auto sm:right-4 sm:w-96 z-30 glass-panel rounded-2xl p-3.5 shadow-2xl" style="bottom: calc(4.5rem + env(safe-area-inset-bottom));">
+    <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-700/70">
+      <div class="flex items-center gap-2">
+        <span class="text-sky-400">⚡</span>
+        <h3 class="text-xs sm:text-sm font-extrabold text-white">Kubernetes 叢集維運控制台</h3>
+      </div>
+      <button type="button" data-action="close-drawers" class="touch-btn w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold flex items-center justify-center">✕</button>
+    </div>
+
+    <div class="space-y-3 max-h-[54vh] overflow-y-auto pr-1">
+      <div class="bg-slate-950/70 rounded-xl p-2.5 border border-slate-800">
+        <div class="flex items-center justify-between text-xs mb-1.5">
+          <span class="font-bold text-sky-300">🌐 外部請求流量 (RPS)</span>
+          <span id="console-rps-val" class="font-mono-code font-bold text-white bg-sky-500/20 px-2 py-0.5 rounded">3 req/s</span>
+        </div>
+        <input id="slider-rps" type="range" min="0" max="12" value="3" class="w-full accent-sky-400 cursor-pointer mb-2" />
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-action="toggle-ingress" id="btn-toggle-ingress"
+                  class="touch-btn py-1.5 px-2 rounded-lg bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 text-xs font-bold">
+            🔀 Ingress：開啟中
+          </button>
+          <button type="button" data-action="burst-traffic"
+                  class="touch-btn py-1.5 px-2 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-300 text-xs font-bold">
+            🚀 發送突發流量 (+12)
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-slate-950/70 rounded-xl p-2.5 border border-slate-800">
+        <div class="flex items-center justify-between text-xs mb-2">
+          <span class="font-bold text-indigo-300">📦 Deployment 副本與發布</span>
+          <span class="font-mono-code text-[11px] text-slate-300">目標：<strong id="console-replicas-val" class="text-white">2</strong> Pods (<span id="console-version-val" class="text-sky-400">v1</span>)</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" data-action="scale-down"
+                  class="touch-btn py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-bold">
+            ➖ 縮容 (-1)
+          </button>
+          <button type="button" data-action="scale-up"
+                  class="touch-btn py-1.5 px-2 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/40 border border-indigo-400/50 text-indigo-200 text-xs font-bold">
+            ➕ 擴容 (+1)
+          </button>
+          <button type="button" data-action="rolling-update"
+                  class="touch-btn py-1.5 px-2 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/50 text-sky-200 text-xs font-bold">
+            🔄 滾動更新
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-slate-950/70 rounded-xl p-2.5 border border-slate-800">
+        <div class="text-xs font-bold text-rose-300 mb-2">💥 混沌工程與故障演練</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-action="kill-pod"
+                  class="touch-btn py-1.5 px-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/50 text-rose-200 text-xs font-bold">
+            💀 隨機終止 Pod
+          </button>
+          <button type="button" data-action="toggle-node1" id="btn-toggle-node1"
+                  class="touch-btn py-1.5 px-2 rounded-lg bg-orange-500/20 hover:bg-orange-500/35 border border-orange-500/50 text-orange-200 text-xs font-bold">
+            🔌 模擬 Node 1 斷線
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 抽屜 2：即時日誌抽屜 -->
+  <section id="drawer-logs" class="panel-hidden fixed left-2 right-2 sm:left-4 sm:right-auto sm:w-[440px] z-30 glass-panel rounded-2xl flex flex-col shadow-2xl overflow-hidden"
+           style="bottom: calc(4.5rem + env(safe-area-inset-bottom)); height: 250px;">
+    <div id="logs-drag-handle" class="w-full py-2 bg-slate-900/90 border-b border-slate-800 flex items-center justify-center cursor-ns-resize touch-none shrink-0" title="上下拖曳調整日誌視窗高度">
+      <div class="w-12 h-1.5 rounded-full bg-slate-600"></div>
+    </div>
+
+    <div class="px-3 py-1.5 bg-slate-900/60 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
+        <span class="font-mono-code text-[11px] font-bold text-emerald-300 truncate">kubectl get events -w</span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-expand-logs" type="button" data-action="toggle-logs-height"
+                class="touch-btn px-2 py-1 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-200 text-[11px] font-bold">
+          ⤢ 拉高
+        </button>
+        <button type="button" data-action="clear-logs"
+                class="touch-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold">
+          清除
+        </button>
+        <button type="button" data-action="close-drawers"
+                class="touch-btn w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center justify-center">
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <div id="logs-list" class="flex-1 overflow-y-auto p-2.5 space-y-1.5 font-mono-code text-[11px]"></div>
+  </section>
+
+  <!-- 彈窗 3：架構與 YAML 詳情檢視器 -->
+  <div id="modal-inspector" class="panel-hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-panel rounded-2xl w-full max-w-lg max-h-[82dvh] flex flex-col overflow-hidden border-sky-400/40 shadow-2xl">
+      <div class="px-4 py-3 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div>
+          <span id="inspector-badge" class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-300 text-[10px] font-bold uppercase tracking-wider">KUBERNETES COMPONENT</span>
+          <h3 id="inspector-title" class="text-base font-extrabold text-white mt-1">kube-apiserver</h3>
+        </div>
+        <button type="button" data-action="close-inspector" class="touch-btn w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-base font-bold flex items-center justify-center shrink-0">✕</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-3 text-xs">
+        <p id="inspector-desc" class="text-slate-200 leading-relaxed text-xs sm:text-sm"></p>
+
+        <div class="grid grid-cols-2 gap-2 bg-slate-950/80 p-2.5 rounded-xl border border-slate-800">
+          <div>
+            <div class="text-[10px] text-slate-400">運行狀態</div>
+            <div id="inspector-status" class="font-mono-code font-bold text-emerald-400 mt-0.5">Healthy / Ready</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-slate-400">即時負載 / 指標</div>
+            <div id="inspector-metric" class="font-mono-code font-bold text-sky-300 mt-0.5">Active</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[11px] font-bold text-slate-300">宣告式配置範例 (YAML)</span>
+            <span class="font-mono-code text-[10px] text-sky-400">kubectl describe</span>
+          </div>
+          <pre id="inspector-yaml" class="bg-slate-950 border border-slate
